@@ -19,9 +19,10 @@ contract YonodexPaymasterTest is Test {
         // Deploy the official EIP-4337 EntryPoint
         entryPoint = new EntryPoint();
 
-        // Deploy the Paymaster
-        vm.prank(owner);
+        // Deploy the Paymaster as the owner
+        vm.startPrank(owner);
         paymaster = new YonodexPaymaster(IEntryPoint(address(entryPoint)), signer);
+        vm.stopPrank();
     }
 
     // ---- Constructor ----
@@ -43,9 +44,9 @@ contract YonodexPaymasterTest is Test {
     }
 
     function test_setVerifyingSigner_reverts_for_stranger() public {
-        vm.prank(stranger);
-        // OpenZeppelin v5 Ownable custom error
+        // Note: expectRevert must come BEFORE prank in newer Foundry
         vm.expectRevert(abi.encodeWithSignature("OwnableUnauthorizedAccount(address)", stranger));
+        vm.prank(stranger);
         paymaster.setVerifyingSigner(newSigner);
     }
 
