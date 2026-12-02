@@ -2,12 +2,13 @@ mod clock;
 mod commands;
 mod crypto;
 mod db;
+mod ipfs;
+mod ipfs_daemon;
 mod matcher;
 mod order;
 mod orderbook;
 mod relay;
 mod tor;
-mod ipfs;
 mod trade;
 
 use commands::AppState;
@@ -22,6 +23,7 @@ pub fn run() {
         .manage(AppState::new())
         .manage(TorState::new())
         .manage(RelayState::new())
+        .manage(ipfs_daemon::IpfsState::new())
         .invoke_handler(tauri::generate_handler![
             commands::db_is_unlocked,
             commands::db_is_initialized,
@@ -53,7 +55,7 @@ pub fn run() {
             tor::tor_is_running,
             tor::tor_get_onion_address,
             tor::tor_get_state,
-	    ipfs::upload_to_ipfs
+            ipfs::upload_to_ipfs
         ])
         .setup(|app| {
             if cfg!(debug_assertions) {
@@ -64,8 +66,16 @@ pub fn run() {
                 )?;
             }
 
-            // Whitepaper Layer 4, Section 6.1: Tor is the primary transport.
-            // Auto-start on launch - no user action required, no opt-out for P2P.
+            // --- Auto-start IPFS Daemon ---
+            let ipfs_handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                match ipfs_daemon::start(&ipfs_handle) {
+                    Ok(_) => log::info!("IPFS daemon started successfully"),
+                    Err(e) => log::error!("IPFS daemon auto-start failed: {e}"),
+                }
+            });
+
+            // --- Auto-start Tor ---
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 let state = handle.state::<TorState>();
