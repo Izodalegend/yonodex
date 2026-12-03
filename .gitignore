@@ -84,3 +84,5 @@ src-tauri/tor/
 # (uncomment the line below if the repo gets too large)
 # src-tauri/resources/tor/tor/
 mirror/
+
+src-tauri/resources/tor/tor/*.exe
