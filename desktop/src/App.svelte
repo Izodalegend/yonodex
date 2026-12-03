@@ -9,7 +9,7 @@
   import { dbIsUnlocked } from "./db";
   import type { EIP1193Provider } from "./wallet";
 
-  const version = "0.1.3";
+  const version = "0.1.4";
   const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
   let unlocked = $state(false);
@@ -142,7 +142,7 @@
             </div>
             <div class="flex-1 flex items-center justify-center border border-dashed border-[#2a2a32] rounded-xl bg-[#131318]/50 relative overflow-hidden">
               <svg class="absolute inset-0 w-full h-full opacity-20" preserveAspectRatio="none" viewBox="0 0 100 100"><path d="M0,80 Q20,70 30,40 T60,50 T100,10" fill="none" stroke="#22c55e" stroke-width="1" /><path d="M0,90 Q25,85 40,60 T70,65 T100,30" fill="none" stroke="#3b82f6" stroke-width="1" /></svg>
-              <span class="text-gray-600 font-mono text-sm z-10">Chart integration pending Phase 4 (Oracles)</span>
+              <span class="text-gray-600 font-mono text-sm z-10">Live Oracle price feed integration pending (Phase 5.C)</span>
             </div>
           </div>
 
