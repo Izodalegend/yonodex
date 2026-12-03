@@ -1,117 +1,55 @@
-# Security Policy
+# Yonodex Security Operations
 
-## Supported Versions
+*Whitepaper Layer 9: Active Defense & Real-Time Monitoring*
 
-| Version | Supported | Network |
-| ------- | --------- | ------- |
-| 2.x.x   | ✅ | Sepolia Testnet |
-| 1.x.x   | ❌ | Local Development Only |
+This document outlines the operational security procedures for the Yonodex protocol. 
 
-## Reporting a Vulnerability
+## 1. Forta Network (Anomaly Detection)
+We have deployed a custom Forta Bot (`forta-bots/bot.js`) that monitors the Sepolia testnet for:
+- Large escrow settlements (> 100 ETH)
+- Escrow refund events
+- Oracle price divergence (> 1%)
 
-### Critical Vulnerabilities (Loss of Funds, Access Control Bypass)
+**Alert Routing:**
+- **Severity Medium:** Sent to the Discord #security-alerts channel.
+- **Severity High:** Triggers PagerDuty on-call rotation.
+- **Severity Critical:** Automatically executes the Emergency Guardian script (see below).
 
-**Response Time:** 24 hours
-**Resolution Target:** 7 days
+## 2. OpenZeppelin Defender (Automated Response)
+The `YonodexGuardian` contract has a `pauseEscrowCreation()` function that can be called by the 4-of-7 multisig. To automate this response:
 
-**How to Report:**
-- **Email:** security@tefa.exchange
-- **PGP Key:** [Available upon request]
-- **Direct Message:** @TEFA_Security on Telegram
+1. Log in to [OpenZeppelin Defender](https://defender.openzeppelin.com/).
+2. Create an **Autotask** (JavaScript script) that listens for Forta webhooks.
+3. Configure the Autotask to call `YonodexGuardian.pauseEscrowCreation()` if a `YONODEX-ESCROW-SETTLEMENT` alert with severity `Critical` is received.
+4. Fund the Defender Relayer with 0.1 Sepolia ETH.
 
-### Medium Severity (Gas Issues, Frontrunning, MEV)
+## 3. Tenderly (Pre-Flight Simulation)
+Before executing a trade, the Yonodex frontend will simulate the transaction on Tenderly to predict gas usage and detect reverts.
 
-**Response Time:** 48 hours
-**Resolution Target:** 14 days
+**Configuration:**
+- **Tenderly Project:** `yonodex`
+- **Forked Network:** Sepolia
+- **API Endpoint:** `https://api.tenderly.co/api/v1/account/yonodex/project/yonodex/simulate`
 
-### Low Severity (UI Bugs, Event Emission Issues)
+## 4. Immunefi Bug Bounty Program
+We will launch a $1,000,000 bug bounty on [Immunefi](https://immunefi.com/) prior to mainnet launch.
 
-**Response Time:** 5 business days
-**Resolution Target:** 30 days
+**Scope:**
+- `YonodexEscrow.sol`
+- `YonodexEscrowFactory.sol`
+- `YonodexHTLC.sol`
+- `YonodexRouter.sol`
+- `YonodexPaymaster.sol`
 
-## Vulnerability Disclosure Program
+**Bounty Tiers:**
+- **Critical (up to $1,000,000):** Direct theft of user funds.
+- **High (up to $250,000):** Temporary freezing of funds.
+- **Medium (up to $50,000):** Oracle manipulation.
+- **Low (up to $5,000):** Best practices.
 
-We encourage responsible disclosure of security vulnerabilities.
-
-### When Reporting, Please Include:
-
-1. **Description** - Clear explanation of the issue
-2. **Impact** - What could an attacker do?
-3. **Proof of Concept** - Code or transaction data demonstrating the issue
-4. **Suggested Fix** - If you have one
-5. **Test Environment** - Sepolia testnet preferred
-
-### What to Expect:
-
-1. **Acknowledgment** - Within 24 hours
-2. **Investigation** - We'll verify and assess impact
-3. **Fix Development** - We'll create a patch
-4. **Audit** - Critical fixes get third-party review
-5. **Deployment** - Fix deployed to testnet, then mainnet
-6. **Disclosure** - Public acknowledgment after fix is live
-
-## Scope
-
-### In Scope
-
-| Contract | File | Risk Level |
-|----------|------|------------|
-| Router.sol | routes swaps | HIGH |
-| Pool.sol | AMM logic, fee calculation | HIGH |
-| FeeCollector.sol | Revenue distribution | HIGH |
-| MockERC20.sol | Test tokens | LOW |
-
-### Out of Scope
-
-- Frontend UI/UX issues (report via GitHub Issues)
-- Centralization risks (we're working on governance)
-- Theoretical attacks requiring unrealistic conditions
-
-## Responsible Disclosure
-
-We believe in responsible disclosure. If you find a vulnerability:
-
-1. **DO NOT** exploit it on mainnet
-2. **DO NOT** share it publicly until we've fixed it
-3. **DO** report it to us privately
-4. **DO** give us reasonable time to fix it
-
-## Bug Bounty (Coming Soon)
-
-Once mainnet is deployed, we will launch a bug bounty program with rewards up to **$50,000 USD** for critical vulnerabilities.
-
-### Proposed Tiers:
-
-| Severity | Reward Range |
-|----------|--------------|
-| Critical | $10,000 - $50,000 |
-| High | $5,000 - $10,000 |
-| Medium | $1,000 - $5,000 |
-| Low | $100 - $1,000 |
-
-## Audits
-
-| Date | Auditor | Scope | Report |
-|------|---------|-------|--------|
-| Q3 2025 | CertiK (Pending) | Full protocol | [Link] |
-| Q4 2025 | Trail of Bits (Pending) | Fee Collector | [Link] |
-
-## Emergency Contacts
-
-For urgent security matters outside business hours:
-
-- **Emergency Email:** emergency@tefa.exchange
-- **Signal:** +1 (XXX) XXX-XXXX (available upon request)
-
-## Known Vulnerabilities
-
-None currently. See [GitHub Issues](https://github.com/GeraldNdlovu/tefa-dex/issues) for non-security bugs.
-
-## License
-
-This security policy is licensed under MIT.
+**White-Hat Coordination:**
+- Email: `security@yonodex.org` (PGP encrypted).
+- 24-hour response SLA.
 
 ---
-
-**Last Updated:** May 2026
-**Version:** 1.0.0
+*Last Updated: December 2026*
