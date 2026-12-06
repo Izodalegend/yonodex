@@ -14,16 +14,9 @@ contract YonodexGovernanceTest is Test {
 
     function setUp() public {
         vm.startPrank(owner);
-        
-        // Deploy Token
         tefa = new YonodexToken(owner);
-        
-        // Mint 10,000 TEFA to Alice for testing
         tefa.mint(alice, 10_000 * 10**18);
-        
-        // Deploy Voting Escrow
         veTefa = new YonodexVotingEscrow(address(tefa));
-        
         vm.stopPrank();
     }
 
@@ -31,16 +24,15 @@ contract YonodexGovernanceTest is Test {
 
     function test_max_supply_enforced() public {
         vm.prank(owner);
-        // Attempting to mint 101M tokens should revert
         vm.expectRevert(YonodexToken.MaxSupplyExceeded.selector);
         tefa.mint(alice, 101_000_000 * 10**18);
     }
 
-    // ---- Voting Escrow Tests ----
+    // ---- Voting Escrow: Happy Path ----
 
     function test_create_lock_works() public {
         uint256 amount = 1000 * 10**18;
-        uint256 unlockTime = block.timestamp + 52 weeks; // 1 year
+        uint256 unlockTime = block.timestamp + 52 weeks;
 
         vm.startPrank(alice);
         tefa.approve(address(veTefa), amount);
@@ -48,7 +40,6 @@ contract YonodexGovernanceTest is Test {
         vm.stopPrank();
 
         assertEq(veTefa.totalLocked(), amount);
-        
         (int128 lockedAmt, uint256 end) = veTefa.locks(alice);
         assertEq(lockedAmt, int128(int256(amount)));
         assertEq(end, unlockTime);
@@ -56,23 +47,20 @@ contract YonodexGovernanceTest is Test {
 
     function test_linear_decay_works() public {
         uint256 amount = 1000 * 10**18;
-        uint256 unlockTime = block.timestamp + 4 * 365 days; // Max lock (4 years)
+        uint256 unlockTime = block.timestamp + 4 * 365 days;
 
         vm.startPrank(alice);
         tefa.approve(address(veTefa), amount);
         veTefa.createLock(amount, unlockTime);
         vm.stopPrank();
 
-        // At 4 years, voting power should equal the locked amount (1000)
         uint256 powerStart = veTefa.balanceOf(alice);
         assertEq(powerStart, amount);
 
-        // Warp 2 years into the future (halfway to unlock)
         vm.warp(block.timestamp + 2 * 365 days);
         
-        // Voting power should decay to roughly 50%
         uint256 powerHalfway = veTefa.balanceOf(alice);
-        assertApproxEqAbs(powerHalfway, amount / 2, 1e18); // Allow 1 TEFA tolerance
+        assertApproxEqAbs(powerHalfway, amount / 2, 1e18);
     }
 
     function test_withdraw_after_lock() public {
@@ -83,17 +71,63 @@ contract YonodexGovernanceTest is Test {
         tefa.approve(address(veTefa), amount);
         veTefa.createLock(amount, unlockTime);
 
-        // Try to withdraw before unlock (should revert)
         vm.expectRevert(YonodexVotingEscrow.InvalidLockTime.selector);
         veTefa.withdraw();
 
-        // Warp past unlock time
         vm.warp(unlockTime + 1);
-        
         veTefa.withdraw();
         vm.stopPrank();
 
-        assertEq(tefa.balanceOf(alice), 10_000 * 10**18); // Tokens returned
+        assertEq(tefa.balanceOf(alice), 10_000 * 10**18);
         assertEq(veTefa.totalLocked(), 0);
+    }
+
+    // ---- Voting Escrow: Branch Coverage Additions ----
+
+    function test_revert_lock_too_short() public {
+        uint256 amount = 1000 * 10**18;
+        uint256 unlockTime = block.timestamp + 1 days; // MIN is 1 week
+
+        vm.startPrank(alice);
+        tefa.approve(address(veTefa), amount);
+        vm.expectRevert(YonodexVotingEscrow.InvalidLockTime.selector);
+        veTefa.createLock(amount, unlockTime);
+        vm.stopPrank();
+    }
+
+    function test_revert_lock_too_long() public {
+        uint256 amount = 1000 * 10**18;
+        uint256 unlockTime = block.timestamp + 5 * 365 days; // MAX is 4 years
+
+        vm.startPrank(alice);
+        tefa.approve(address(veTefa), amount);
+        vm.expectRevert(YonodexVotingEscrow.InvalidLockTime.selector);
+        veTefa.createLock(amount, unlockTime);
+        vm.stopPrank();
+    }
+
+    function test_balanceOf_no_lock_returns_zero() public view {
+        assertEq(veTefa.balanceOf(alice), 0);
+    }
+
+    function test_balanceOf_expired_lock_returns_zero() public {
+        uint256 amount = 1000 * 10**18;
+        uint256 unlockTime = block.timestamp + 1 weeks;
+
+        vm.startPrank(alice);
+        tefa.approve(address(veTefa), amount);
+        veTefa.createLock(amount, unlockTime);
+        vm.stopPrank();
+
+        // Warp past the unlock time
+        vm.warp(unlockTime + 1);
+        
+        assertEq(veTefa.balanceOf(alice), 0);
+    }
+
+    function test_revert_withdraw_no_lock() public {
+        vm.prank(alice);
+        vm.expectRevert(YonodexVotingEscrow.NoLockFound.selector);
+        veTefa.withdraw();
     }
 }

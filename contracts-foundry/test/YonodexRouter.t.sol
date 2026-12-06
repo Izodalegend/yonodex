@@ -143,4 +143,14 @@ contract YonodexRouterTest is Test {
         vm.expectRevert(YonodexRouter.SlippageExceeded.selector);
         router.swap(routes, address(tokenA), address(tokenB), AMOUNT, impossibleMinOut, deadline, recipient);
     }
+    function test_revert_empty_route() public {
+        YonodexRouter.SplitRoute[] memory routes = new YonodexRouter.SplitRoute[](1);
+        // Intentionally leave hops array empty
+        YonodexRouter.Hop[] memory hops = new YonodexRouter.Hop[](0);
+        routes[0] = YonodexRouter.SplitRoute(AMOUNT, hops);
+
+        vm.prank(user);
+        vm.expectRevert(YonodexRouter.InvalidRoute.selector);
+        router.swap(routes, address(tokenA), address(tokenB), AMOUNT, AMOUNT, deadline, recipient);
+    }
 }

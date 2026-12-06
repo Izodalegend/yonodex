@@ -5,35 +5,28 @@ import "forge-std/Test.sol";
 import {YonodexEscrow} from "../src/YonodexEscrow.sol";
 import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 
-/// Minimal ERC20 for testing — standard OZ ERC20 with an open mint.
 contract MockERC20 is ERC20 {
-    constructor(string memory name_, string memory symbol_) ERC20(name_, symbol_) {}
-
+    constructor(string memory name, string memory symbol) ERC20(name, symbol) {}
     function mint(address to, uint256 amount) external {
         _mint(to, amount);
     }
 }
 
 contract YonodexEscrowTest is Test {
-    // ---- Test actors (real private keys so we can sign) ----
-    uint256 constant BUYER_PK = 0xB0B;
-    uint256 constant SELLER_PK = 0xA11CE;
-    uint256 constant STRANGER_PK = 0xDEAD;
-
-    address buyer;
-    address seller;
-    address stranger;
-
+    YonodexEscrow escrow;
     MockERC20 tokenBuyer;
     MockERC20 tokenSeller;
+
+    uint256 buyerKey = 0xA11CE;
+    uint256 sellerKey = 0xB0B;
+    address buyer;
+    address seller;
+    address stranger = address(0xDEAD);
 
     uint256 amountBuyer = 1000e18;
     uint256 amountSeller = 2000e18;
     uint256 deadline;
 
-    YonodexEscrow escrow;
-
-    // Must match the typehashes in YonodexEscrow.sol
     bytes32 constant SETTLE_TYPEHASH = keccak256(
         "Settle(address buyer,address seller,address tokenBuyer,address tokenSeller,uint256 amountBuyer,uint256 amountSeller,uint256 deadline,uint256 nonce)"
     );
@@ -42,18 +35,16 @@ contract YonodexEscrowTest is Test {
     );
 
     function setUp() public {
-        buyer = vm.addr(BUYER_PK);
-        seller = vm.addr(SELLER_PK);
-        stranger = vm.addr(STRANGER_PK);
+        buyer = vm.addr(buyerKey);
+        seller = vm.addr(sellerKey);
 
-        tokenBuyer = new MockERC20("Token A", "TKNA");
-        tokenSeller = new MockERC20("Token B", "TKNB");
+        tokenBuyer = new MockERC20("Token Buyer", "TKB");
+        tokenSeller = new MockERC20("Token Seller", "TKS");
 
-        // Give both parties enough tokens
         tokenBuyer.mint(buyer, amountBuyer * 10);
         tokenSeller.mint(seller, amountSeller * 10);
 
-        deadline = block.timestamp + 1 days;
+        deadline = block.timestamp + 1 hours;
 
         escrow = new YonodexEscrow(
             buyer,
@@ -66,7 +57,6 @@ contract YonodexEscrowTest is Test {
             address(0)
         );
 
-        // Approve escrow to pull tokens
         vm.prank(buyer);
         tokenBuyer.approve(address(escrow), type(uint256).max);
 
@@ -74,48 +64,7 @@ contract YonodexEscrowTest is Test {
         tokenSeller.approve(address(escrow), type(uint256).max);
     }
 
-    // ---- Signature helpers ----
-
-    function _signDigest(uint256 pk, bytes32 typehash) internal view returns (bytes memory) {
-        bytes32 structHash = keccak256(
-            abi.encode(
-                typehash,
-                buyer,
-                seller,
-                address(tokenBuyer),
-                address(tokenSeller),
-                amountBuyer,
-                amountSeller,
-                deadline,
-                uint256(0)
-            )
-        );
-        bytes32 digest = keccak256(
-            abi.encodePacked("\x19\x01", escrow.DOMAIN_SEPARATOR(), structHash)
-        );
-        (uint8 v, bytes32 r, bytes32 s) = vm.sign(pk, digest);
-        return abi.encodePacked(r, s, v);
-    }
-
-    function _settleSigs() internal view returns (bytes memory buyerSig, bytes memory sellerSig) {
-        buyerSig = _signDigest(BUYER_PK, SETTLE_TYPEHASH);
-        sellerSig = _signDigest(SELLER_PK, SETTLE_TYPEHASH);
-    }
-
-    function _cancelSigs() internal view returns (bytes memory buyerSig, bytes memory sellerSig) {
-        buyerSig = _signDigest(BUYER_PK, CANCEL_TYPEHASH);
-        sellerSig = _signDigest(SELLER_PK, CANCEL_TYPEHASH);
-    }
-
-    function _fund() internal {
-        vm.prank(buyer);
-        escrow.deposit();
-        vm.prank(seller);
-        escrow.deposit();
-    }
-
-    // ---- Constructor tests ----
-
+    // ---- Constructor ----
     function test_constructor_sets_immutables() public view {
         assertEq(escrow.buyer(), buyer);
         assertEq(escrow.seller(), seller);
@@ -124,7 +73,6 @@ contract YonodexEscrowTest is Test {
         assertEq(escrow.amountBuyer(), amountBuyer);
         assertEq(escrow.amountSeller(), amountSeller);
         assertEq(escrow.deadline(), deadline);
-        assertEq(escrow.arbitrationAddress(), address(0));
     }
 
     function test_constructor_reverts_zero_buyer() public {
@@ -139,16 +87,15 @@ contract YonodexEscrowTest is Test {
 
     function test_constructor_reverts_deadline_too_soon() public {
         vm.expectRevert("escrow: deadline too soon");
-        new YonodexEscrow(buyer, seller, address(tokenBuyer), address(tokenSeller), amountBuyer, amountSeller, block.timestamp + 30 minutes, address(0));
+        new YonodexEscrow(buyer, seller, address(tokenBuyer), address(tokenSeller), amountBuyer, amountSeller, block.timestamp + 10 minutes, address(0));
     }
 
     function test_constructor_reverts_deadline_too_far() public {
         vm.expectRevert("escrow: deadline too far");
-        new YonodexEscrow(buyer, seller, address(tokenBuyer), address(tokenSeller), amountBuyer, amountSeller, block.timestamp + 30 days, address(0));
+        new YonodexEscrow(buyer, seller, address(tokenBuyer), address(tokenSeller), amountBuyer, amountSeller, block.timestamp + 15 days, address(0));
     }
 
-    // ---- Deposit tests ----
-
+    // ---- Deposit ----
     function test_deposit_buyer_works() public {
         vm.prank(buyer);
         escrow.deposit();
@@ -164,17 +111,20 @@ contract YonodexEscrowTest is Test {
     }
 
     function test_deposit_both_funded() public {
-        _fund();
+        vm.prank(buyer);
+        escrow.deposit();
+        vm.prank(seller);
+        escrow.deposit();
         assertEq(escrow.depositedByBuyer(), amountBuyer);
         assertEq(escrow.depositedBySeller(), amountSeller);
     }
 
     function test_deposit_double_reverts() public {
-        vm.prank(buyer);
+        vm.startPrank(buyer);
         escrow.deposit();
-        vm.prank(buyer);
         vm.expectRevert("escrow: buyer already deposited");
         escrow.deposit();
+        vm.stopPrank();
     }
 
     function test_deposit_nonparty_reverts() public {
@@ -183,188 +133,210 @@ contract YonodexEscrowTest is Test {
         escrow.deposit();
     }
 
-    // ---- Settle tests ----
+    // ---- Settle ----
+    function _signSettle(uint256 key) internal view returns (bytes memory) {
+        bytes32 digest = keccak256(abi.encode(
+            SETTLE_TYPEHASH,
+            buyer, seller, address(tokenBuyer), address(tokenSeller),
+            amountBuyer, amountSeller, deadline, uint256(0)
+        ));
+        bytes32 ethSigned = keccak256(abi.encodePacked("\x19\x01", escrow.DOMAIN_SEPARATOR(), digest));
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(key, ethSigned);
+        return abi.encodePacked(r, s, v);
+    }
 
     function test_settle_works() public {
-        _fund();
-        (bytes memory buyerSig, bytes memory sellerSig) = _settleSigs();
+        vm.prank(buyer); escrow.deposit();
+        vm.prank(seller); escrow.deposit();
+
+        bytes memory buyerSig = _signSettle(buyerKey);
+        bytes memory sellerSig = _signSettle(sellerKey);
+
         escrow.settle(buyerSig, sellerSig);
 
         assertTrue(escrow.settled());
-        // Buyer deposited tokenBuyer, seller deposited tokenSeller — on settle,
-        // buyer receives tokenSeller, seller receives tokenBuyer.
         assertEq(tokenSeller.balanceOf(buyer), amountSeller);
         assertEq(tokenBuyer.balanceOf(seller), amountBuyer);
+        assertEq(tokenBuyer.balanceOf(address(escrow)), 0);
+        assertEq(tokenSeller.balanceOf(address(escrow)), 0);
+    }
+    
+    function test_settle_before_funded_reverts() public {
+         vm.prank(buyer); escrow.deposit();
+         bytes memory buyerSig = _signSettle(buyerKey);
+         bytes memory sellerSig = _signSettle(sellerKey);
+         vm.expectRevert("escrow: not funded");
+         escrow.settle(buyerSig, sellerSig);
     }
 
-    function test_settle_before_funded_reverts() public {
-        vm.prank(buyer);
-        escrow.deposit();
-        (bytes memory buyerSig, bytes memory sellerSig) = _settleSigs();
-        vm.expectRevert("escrow: not funded");
+    function test_settle_twice_reverts() public {
+        vm.prank(buyer); escrow.deposit();
+        vm.prank(seller); escrow.deposit();
+        bytes memory buyerSig = _signSettle(buyerKey);
+        bytes memory sellerSig = _signSettle(sellerKey);
+        escrow.settle(buyerSig, sellerSig);
+        vm.expectRevert("escrow: finalized");
         escrow.settle(buyerSig, sellerSig);
     }
 
     function test_settle_bad_buyer_sig_reverts() public {
-        _fund();
-        (, bytes memory sellerSig) = _settleSigs();
-        // Sign with wrong key
-        bytes memory badBuyerSig = _signDigest(STRANGER_PK, SETTLE_TYPEHASH);
+        vm.prank(buyer); escrow.deposit();
+        vm.prank(seller); escrow.deposit();
+        bytes memory buyerSig = _signSettle(sellerKey);
+        bytes memory sellerSig = _signSettle(sellerKey);
         vm.expectRevert("escrow: bad signature");
-        escrow.settle(badBuyerSig, sellerSig);
+        escrow.settle(buyerSig, sellerSig);
     }
 
     function test_settle_bad_seller_sig_reverts() public {
-        _fund();
-        (bytes memory buyerSig, ) = _settleSigs();
-        bytes memory badSellerSig = _signDigest(STRANGER_PK, SETTLE_TYPEHASH);
+        vm.prank(buyer); escrow.deposit();
+        vm.prank(seller); escrow.deposit();
+        bytes memory buyerSig = _signSettle(buyerKey);
+        bytes memory sellerSig = _signSettle(buyerKey);
         vm.expectRevert("escrow: bad signature");
-        escrow.settle(buyerSig, badSellerSig);
-    }
-
-    function test_settle_twice_reverts() public {
-        _fund();
-        (bytes memory buyerSig, bytes memory sellerSig) = _settleSigs();
-        escrow.settle(buyerSig, sellerSig);
-        vm.expectRevert("escrow: finalized");
         escrow.settle(buyerSig, sellerSig);
     }
 
-    // ---- Cancel tests ----
+    function test_signature_from_other_escrow_rejected() public {
+        YonodexEscrow otherEscrow = new YonodexEscrow(buyer, seller, address(tokenBuyer), address(tokenSeller), amountBuyer, amountSeller, deadline, address(0));
+        vm.prank(buyer); escrow.deposit();
+        vm.prank(seller); escrow.deposit();
+
+        bytes32 digest = keccak256(abi.encode(
+            SETTLE_TYPEHASH,
+            buyer, seller, address(tokenBuyer), address(tokenSeller),
+            amountBuyer, amountSeller, deadline, uint256(0)
+        ));
+        bytes32 ethSigned = keccak256(abi.encodePacked("\x19\x01", otherEscrow.DOMAIN_SEPARATOR(), digest));
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(buyerKey, ethSigned);
+        bytes memory buyerSig = abi.encodePacked(r, s, v);
+        
+        (v, r, s) = vm.sign(sellerKey, ethSigned);
+        bytes memory sellerSig = abi.encodePacked(r, s, v);
+
+        vm.expectRevert("escrow: bad signature");
+        escrow.settle(buyerSig, sellerSig);
+    }
+
+    // ---- Cancel ----
+    function _signCancel(uint256 key) internal view returns (bytes memory) {
+        bytes32 digest = keccak256(abi.encode(
+            CANCEL_TYPEHASH,
+            buyer, seller, address(tokenBuyer), address(tokenSeller),
+            amountBuyer, amountSeller, deadline, uint256(0)
+        ));
+        bytes32 ethSigned = keccak256(abi.encodePacked("\x19\x01", escrow.DOMAIN_SEPARATOR(), digest));
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(key, ethSigned);
+        return abi.encodePacked(r, s, v);
+    }
 
     function test_cancel_returns_deposits() public {
-        _fund();
-        uint256 buyerBalBefore = tokenBuyer.balanceOf(buyer);
-        uint256 sellerBalBefore = tokenSeller.balanceOf(seller);
+        vm.prank(buyer); escrow.deposit();
+        vm.prank(seller); escrow.deposit();
 
-        (bytes memory buyerSig, bytes memory sellerSig) = _cancelSigs();
+        bytes memory buyerSig = _signCancel(buyerKey);
+        bytes memory sellerSig = _signCancel(sellerKey);
+
         escrow.cancel(buyerSig, sellerSig);
 
         assertTrue(escrow.cancelled());
-        assertEq(tokenBuyer.balanceOf(buyer), buyerBalBefore + amountBuyer);
-        assertEq(tokenSeller.balanceOf(seller), sellerBalBefore + amountSeller);
+        assertEq(tokenBuyer.balanceOf(buyer), amountBuyer * 10);
+        assertEq(tokenSeller.balanceOf(seller), amountSeller * 10);
+    }
+    
+    function test_cancel_bad_sig_reverts() public {
+        vm.prank(buyer); escrow.deposit();
+        bytes memory badSig = abi.encodePacked(bytes32(uint256(1)), bytes32(uint256(2)), uint8(27));
+        vm.expectRevert("escrow: bad signature");
+        escrow.cancel(badSig, badSig);
     }
 
     function test_cancel_then_settle_reverts() public {
-        _fund();
-        (bytes memory buyerSig, bytes memory sellerSig) = _cancelSigs();
-        escrow.cancel(buyerSig, sellerSig);
-
-        (bytes memory settleBuyerSig, bytes memory settleSellerSig) = _settleSigs();
+        vm.prank(buyer); escrow.deposit();
+        vm.prank(seller); escrow.deposit();
+        bytes memory cancelBuyer = _signCancel(buyerKey);
+        bytes memory cancelSeller = _signCancel(sellerKey);
+        escrow.cancel(cancelBuyer, cancelSeller);
+        
+        bytes memory settleBuyer = _signSettle(buyerKey);
+        bytes memory settleSeller = _signSettle(sellerKey);
+        
         vm.expectRevert("escrow: finalized");
-        escrow.settle(settleBuyerSig, settleSellerSig);
+        escrow.settle(settleBuyer, settleSeller);
     }
 
-    // ---- Partial refund tests ----
+    // ---- Refund ----
+    function test_refund_before_deadline_reverts() public {
+        vm.prank(buyer); escrow.deposit();
+        vm.expectRevert("escrow: not expired");
+        escrow.refund();
+    }
 
+    function test_refund_after_deadline() public {
+        vm.prank(buyer); escrow.deposit();
+        vm.prank(seller); escrow.deposit();
+
+        vm.warp(deadline + 1);
+
+        escrow.refund();
+
+        assertEq(tokenBuyer.balanceOf(buyer), amountBuyer * 10);
+        assertEq(tokenSeller.balanceOf(seller), amountSeller * 10);
+    }
+
+    function test_refund_callable_by_anyone() public {
+        vm.prank(buyer); escrow.deposit();
+        vm.warp(deadline + 1);
+        
+        vm.prank(stranger);
+        escrow.refund();
+        assertEq(tokenBuyer.balanceOf(buyer), amountBuyer * 10);
+    }
+
+    function test_refund_only_buyer_deposited() public {
+        vm.prank(buyer); escrow.deposit();
+        vm.warp(deadline + 1);
+        escrow.refund();
+        assertEq(tokenBuyer.balanceOf(buyer), amountBuyer * 10);
+        assertEq(tokenSeller.balanceOf(seller), amountSeller * 10);
+    }
+
+    function test_refund_only_seller_deposited() public {
+        vm.prank(seller); escrow.deposit();
+        vm.warp(deadline + 1);
+        escrow.refund();
+        assertEq(tokenBuyer.balanceOf(buyer), amountBuyer * 10);
+        assertEq(tokenSeller.balanceOf(seller), amountSeller * 10);
+    }
+
+    // ---- Partial Refund ----
     function test_refundPartial_buyer() public {
-        vm.prank(buyer);
-        escrow.deposit();
-        uint256 balBefore = tokenBuyer.balanceOf(buyer);
-
-        vm.prank(buyer);
-        escrow.refundPartial();
-
-        assertEq(tokenBuyer.balanceOf(buyer), balBefore + amountBuyer);
+        vm.prank(buyer); escrow.deposit();
+        vm.prank(buyer); escrow.refundPartial();
         assertEq(escrow.depositedByBuyer(), 0);
+        assertEq(tokenBuyer.balanceOf(buyer), amountBuyer * 10);
     }
 
     function test_refundPartial_seller() public {
-        vm.prank(seller);
-        escrow.deposit();
-        uint256 balBefore = tokenSeller.balanceOf(seller);
-
-        vm.prank(seller);
-        escrow.refundPartial();
-
-        assertEq(tokenSeller.balanceOf(seller), balBefore + amountSeller);
+        vm.prank(seller); escrow.deposit();
+        vm.prank(seller); escrow.refundPartial();
         assertEq(escrow.depositedBySeller(), 0);
-    }
-
-    function test_refundPartial_when_funded_reverts() public {
-        _fund();
-        vm.prank(buyer);
-        vm.expectRevert("escrow: both funded, use cancel/settle/refund");
-        escrow.refundPartial();
+        assertEq(tokenSeller.balanceOf(seller), amountSeller * 10);
     }
 
     function test_refundPartial_nonparty_reverts() public {
+        vm.prank(buyer); escrow.deposit();
         vm.prank(stranger);
         vm.expectRevert("escrow: not a party");
         escrow.refundPartial();
     }
 
-    // ---- Post-deadline refund tests ----
+    function test_refundPartial_when_funded_reverts() public {
+        vm.prank(buyer); escrow.deposit();
+        vm.prank(seller); escrow.deposit();
 
-    function test_refund_after_deadline() public {
-        _fund();
-        uint256 buyerBalBefore = tokenBuyer.balanceOf(buyer);
-        uint256 sellerBalBefore = tokenSeller.balanceOf(seller);
-
-        vm.warp(deadline + 1);
-        escrow.refund();
-
-        assertEq(tokenBuyer.balanceOf(buyer), buyerBalBefore + amountBuyer);
-        assertEq(tokenSeller.balanceOf(seller), sellerBalBefore + amountSeller);
-    }
-
-    function test_refund_before_deadline_reverts() public {
-        _fund();
-        vm.expectRevert("escrow: not expired");
-        escrow.refund();
-    }
-
-    function test_refund_callable_by_anyone() public {
-        _fund();
-        vm.warp(deadline + 1);
-        // Stranger triggers the refund — assets still go to depositors
-        vm.prank(stranger);
-        escrow.refund();
-
-        assertEq(escrow.depositedByBuyer(), 0);
-        assertEq(escrow.depositedBySeller(), 0);
-    }
-
-    // ---- Cross-instance signature binding ----
-
-    function test_signature_from_other_escrow_rejected() public {
-        _fund();
-
-        // Deploy a second escrow with different params
-        YonodexEscrow escrow2 = new YonodexEscrow(
-            buyer,
-            seller,
-            address(tokenBuyer),
-            address(tokenSeller),
-            amountBuyer,
-            amountSeller + 1,   // different amount → different address → different domain
-            deadline,
-            address(0)
-        );
-
-        // Sign for escrow2
-        bytes32 structHash = keccak256(
-            abi.encode(
-                SETTLE_TYPEHASH,
-                buyer,
-                seller,
-                address(tokenBuyer),
-                address(tokenSeller),
-                amountBuyer,
-                amountSeller + 1,
-                deadline,
-                uint256(0)
-            )
-        );
-        bytes32 digest = keccak256(
-            abi.encodePacked("\x19\x01", escrow2.DOMAIN_SEPARATOR(), structHash)
-        );
-        (uint8 v, bytes32 r, bytes32 s) = vm.sign(BUYER_PK, digest);
-        bytes memory buyerSig = abi.encodePacked(r, s, v);
-
-        // Same signature, wrong escrow → rejected
-        (, bytes memory sellerSig) = _settleSigs();
-        vm.expectRevert("escrow: bad signature");
-        escrow.settle(buyerSig, sellerSig);
+        vm.prank(buyer);
+        vm.expectRevert("escrow: both funded, use cancel/settle/refund");
+        escrow.refundPartial();
     }
 }

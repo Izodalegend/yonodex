@@ -44,16 +44,7 @@ contract YonodexHTLCTest is Test {
         vm.prank(sender);
         htlc.createSwap{value: AMOUNT}(swapIdETH, receiver, address(0), AMOUNT, HASHLOCK, timelock);
         
-        (
-            address _sender,
-            address _receiver,
-            address _token,
-            uint256 _amount,
-            bytes32 _hashlock,
-            uint256 _timelock,
-            bool _redeemed,
-            bool _refunded
-        ) = htlc.swaps(swapIdETH);
+        (address _sender, address _receiver, address _token, uint256 _amount, bytes32 _hashlock, uint256 _timelock, bool _redeemed, bool _refunded) = htlc.swaps(swapIdETH);
         
         assertEq(_sender, sender);
         assertEq(_receiver, receiver);
@@ -74,6 +65,18 @@ contract YonodexHTLCTest is Test {
         assertEq(token.balanceOf(address(htlc)), AMOUNT);
     }
 
+    function test_revert_invalid_timelock() public {
+        vm.prank(sender);
+        vm.expectRevert(YonodexHTLC.InvalidTimelock.selector);
+        htlc.createSwap(swapIdETH, receiver, address(0), AMOUNT, HASHLOCK, block.timestamp);
+    }
+
+    function test_revert_invalid_amount() public {
+        vm.prank(sender);
+        vm.expectRevert(YonodexHTLC.InvalidAmount.selector);
+        htlc.createSwap(swapIdETH, receiver, address(0), 0, HASHLOCK, timelock);
+    }
+
     // ---- Redeem ----
 
     function test_redeem_ETH() public {
@@ -82,7 +85,6 @@ contract YonodexHTLCTest is Test {
 
         uint256 receiverBalanceBefore = receiver.balance;
 
-        // Anyone can call redeem (usually the receiver), but they MUST have the preimage
         vm.prank(stranger);
         htlc.redeem(swapIdETH, PREIMAGE);
 
@@ -109,17 +111,30 @@ contract YonodexHTLCTest is Test {
         vm.prank(sender);
         htlc.createSwap{value: AMOUNT}(swapIdETH, receiver, address(0), AMOUNT, HASHLOCK, timelock);
 
-        // Fast forward past timelock
         vm.warp(timelock + 1);
 
         uint256 senderBalanceBefore = sender.balance;
 
-        // Anyone can trigger the refund (e.g., a relayer), funds go back to sender
         vm.prank(stranger);
         htlc.refund(swapIdETH);
 
         assertEq(sender.balance, senderBalanceBefore + AMOUNT);
         (,,,,,,, bool refunded) = htlc.swaps(swapIdETH);
+        assertTrue(refunded);
+    }
+
+    function test_refund_ERC20_after_timelock() public {
+        vm.startPrank(sender);
+        token.approve(address(htlc), AMOUNT);
+        htlc.createSwap(swapIdToken, receiver, address(token), AMOUNT, HASHLOCK, timelock);
+        vm.stopPrank();
+
+        vm.warp(timelock + 1);
+
+        htlc.refund(swapIdToken);
+
+        assertEq(token.balanceOf(sender), 10 ether);
+        (,,,,,,, bool refunded) = htlc.swaps(swapIdToken);
         assertTrue(refunded);
     }
 
@@ -165,5 +180,31 @@ contract YonodexHTLCTest is Test {
         vm.prank(receiver);
         vm.expectRevert(YonodexHTLC.AlreadyRedeemedOrRefunded.selector);
         htlc.redeem(swapIdETH, PREIMAGE);
+    }
+
+    function test_revert_double_refund() public {
+        vm.prank(sender);
+        htlc.createSwap{value: AMOUNT}(swapIdETH, receiver, address(0), AMOUNT, HASHLOCK, timelock);
+
+        vm.warp(timelock + 1);
+        htlc.refund(swapIdETH);
+
+        vm.prank(sender);
+        vm.expectRevert(YonodexHTLC.AlreadyRedeemedOrRefunded.selector);
+        htlc.refund(swapIdETH);
+    }
+
+    function test_revert_refund_after_redeem() public {
+        vm.prank(sender);
+        htlc.createSwap{value: AMOUNT}(swapIdETH, receiver, address(0), AMOUNT, HASHLOCK, timelock);
+
+        vm.prank(receiver);
+        htlc.redeem(swapIdETH, PREIMAGE);
+
+        vm.warp(timelock + 1);
+
+        vm.prank(sender);
+        vm.expectRevert(YonodexHTLC.AlreadyRedeemedOrRefunded.selector);
+        htlc.refund(swapIdETH);
     }
 }
