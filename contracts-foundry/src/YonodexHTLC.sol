@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0
-pragma solidity ^0.8.24;
+pragma solidity 0.8.24;
 
-import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
-import "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
-import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 
 contract YonodexHTLC is ReentrancyGuard {
     using SafeERC20 for IERC20;
@@ -52,13 +52,7 @@ contract YonodexHTLC is ReentrancyGuard {
         if (amount == 0) revert InvalidAmount();
         if (swaps[swapId].sender != address(0)) revert SwapExists();
 
-        if (token == address(0)) {
-            if (msg.value != amount) revert InvalidAmount();
-        } else {
-            if (msg.value != 0) revert InvalidAmount();
-            IERC20(token).safeTransferFrom(msg.sender, address(this), amount);
-        }
-
+        // EFFECT: Update state before external interaction (Checks-Effects-Interactions)
         swaps[swapId] = Swap({
             sender: msg.sender,
             receiver: receiver,
@@ -69,6 +63,14 @@ contract YonodexHTLC is ReentrancyGuard {
             redeemed: false,
             refunded: false
         });
+
+        // INTERACTION: Transfer tokens
+        if (token == address(0)) {
+            if (msg.value != amount) revert InvalidAmount();
+        } else {
+            if (msg.value != 0) revert InvalidAmount();
+            IERC20(token).safeTransferFrom(msg.sender, address(this), amount);
+        }
 
         emit SwapCreated(swapId, msg.sender, receiver, token, amount, hashlock, timelock);
     }

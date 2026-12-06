@@ -122,20 +122,25 @@ contract YonodexEscrow is ReentrancyGuard {
     // ---- Deposit ----
     // Each party deposits exactly once. Exact-amount enforcement.
     function deposit() external nonReentrant notFinalized {
-        if (msg.sender == buyer) {
+                if (msg.sender == buyer) {
             require(depositedByBuyer == 0, "escrow: buyer already deposited");
-            _pullExact(tokenBuyer, msg.sender, amountBuyer);
+            // EFFECT: Update state before external interaction
             depositedByBuyer = amountBuyer;
-            emit Deposited(buyer, amountBuyer);
+            
+            // INTERACTION: Transfer tokens
+            _pullExact(tokenBuyer, msg.sender, amountBuyer);
+            emit Deposited(msg.sender, amountBuyer);
         } else if (msg.sender == seller) {
             require(depositedBySeller == 0, "escrow: seller already deposited");
-            _pullExact(tokenSeller, msg.sender, amountSeller);
+            // EFFECT: Update state before external interaction
             depositedBySeller = amountSeller;
-            emit Deposited(seller, amountSeller);
+            
+            // INTERACTION: Transfer tokens
+            _pullExact(tokenSeller, msg.sender, amountSeller);
+            emit Deposited(msg.sender, amountSeller);
         } else {
             revert("escrow: not a party");
         }
-
         if (depositedByBuyer > 0 && depositedBySeller > 0) {
             emit Funded();
         }

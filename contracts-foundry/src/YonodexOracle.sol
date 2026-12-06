@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0
 pragma solidity 0.8.24;
 
-import "./interfaces/AggregatorV3Interface.sol";
+import {AggregatorV3Interface} from "./interfaces/AggregatorV3Interface.sol";
 
 // Minimal interface for Pyth Network
 interface IPyth {
@@ -23,6 +23,7 @@ contract YonodexOracle {
     uint256 public constant MAX_STALENESS = 1 hours;
 
     error StalePrice();
+    error UnstablePrice();
     error PriceDivergenceTooHigh(uint256 clPrice, uint256 pythPrice);
 
     constructor(address _chainlinkFeed, address _pythContract, bytes32 _pythPriceId) {
@@ -36,14 +37,15 @@ contract YonodexOracle {
     function getLatestPrice() external view returns (uint256 price) {
         // 1. Fetch Chainlink Price
         (
-            /* uint80 roundID */,
+            uint80 roundID,
             int256 clPrice,
             /* uint256 startedAt */,
             uint256 clUpdatedAt,
-            /* uint80 answeredInRound */
+            uint80 answeredInRound
         ) = chainlinkFeed.latestRoundData();
 
         if (block.timestamp - clUpdatedAt > MAX_STALENESS) revert StalePrice();
+        require(answeredInRound >= roundID, "Stale Chainlink price");
         require(clPrice > 0, "Invalid Chainlink price");
 
         // Normalize Chainlink to 18 decimals
@@ -55,10 +57,11 @@ contract YonodexOracle {
         
         if (block.timestamp - pyPrice.publishTime > MAX_STALENESS) revert StalePrice();
         require(pyPrice.price > 0, "Invalid Pyth price");
+        
+        // Ensure Pyth confidence interval is tight (< 2% of price)
+        if (pyPrice.conf > uint64(pyPrice.price) / 50) revert UnstablePrice();
 
         // Normalize Pyth to 18 decimals
-        // Pyth returns price as int64 and expo as int32.
-        // Value = price * 10^expo. We want value * 10^18 = price * 10^(expo + 18).
         uint256 pythPrice18;
         int256 expo = int256(pyPrice.expo);
         int256 shift = 18 + expo;
