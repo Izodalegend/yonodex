@@ -25,6 +25,7 @@
     "@tauri-apps/api": "^2.11.1",
     "@tauri-apps/plugin-http": "^2.6.0",
     "@walletconnect/ethereum-provider": "^2.26.1",
-    "ethers": "^6.17.0"
+    "ethers": "^6.17.0",
+    "lightweight-charts": "^4.2.3"
   }
 }

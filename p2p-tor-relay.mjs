@@ -10,7 +10,7 @@ import { identify } from '@libp2p/identify'
 import { ping } from '@libp2p/ping'
 import { multiaddr } from '@multiformats/multiaddr'
 import { torTransport } from './p2p-tor-transport.mjs'
-import { readFile } from 'node:fs/promises'
+import { readFile, access } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 
@@ -21,15 +21,30 @@ console.log = _logWrite
 console.error = _logWrite
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
-const ONION_HOSTNAME_PATH = join(
-  __dirname,
-  'src-tauri',
-  'resources',
-  'tor',
-  'data',
-  'onion-service',
-  'hostname'
-)
+
+// Tor writes the hidden-service identity into its data dir.
+// In dev builds that lands under target\debug\resources\tor\...;
+// in bundled/prod it may live under src-tauri\resources\tor\... or
+// alongside the app resources. Try all candidates, in order.
+const ONION_HOSTNAME_CANDIDATES = [
+  join(__dirname, 'src-tauri', 'target', 'debug', 'resources', 'tor', 'data', 'onion-service', 'hostname'),
+  join(__dirname, 'src-tauri', 'resources', 'tor', 'data', 'onion-service', 'hostname'),
+  join(__dirname, 'resources', 'tor', 'data', 'onion-service', 'hostname'),
+]
+
+let _onionHostnamePathCache = null
+async function resolveOnionHostnamePath() {
+  if (_onionHostnamePathCache) return _onionHostnamePathCache
+  for (const p of ONION_HOSTNAME_CANDIDATES) {
+    try {
+      await access(p)
+      _onionHostnamePathCache = p
+      return p
+    } catch { /* try next candidate */ }
+  }
+  // Nothing found — return primary so the error message is actionable
+  return ONION_HOSTNAME_CANDIDATES[0]
+}
 
 const TOPIC_ORDERS = 'yonodex-orders'
 const TOPIC_TRADES = 'yonodex-trades'
@@ -82,12 +97,13 @@ function parseArgs(argv) {
 }
 
 async function readOwnOnionAddress() {
+  const path = await resolveOnionHostnamePath()
   try {
-    const raw = await readFile(ONION_HOSTNAME_PATH, 'utf8')
+    const raw = await readFile(path, 'utf8')
     return raw.trim()
   } catch (err) {
     throw new Error(
-      `Could not read .onion hostname from ${ONION_HOSTNAME_PATH}. (${err.message})`
+      `Could not read .onion hostname from ${path}. (${err.message})`
     )
   }
 }
