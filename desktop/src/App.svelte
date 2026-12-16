@@ -29,7 +29,10 @@
   let orderAmount = $state("");
   let isPlacingOrder = $state(false);
 
-  type BookRow = { price: string; amount: string; total: string };
+  // Local node's Ed25519 public key — captured from the first order we place.
+  let localOwner = $state<string | null>(null);
+
+  type BookRow = { id: string; owner: string; price: string; amount: string; total: string };
   let asks = $state<BookRow[]>([]);
   let bids = $state<BookRow[]>([]);
 
@@ -93,10 +96,18 @@
       const buys = live.filter((o: any) => String(o?.side || "").toLowerCase() === "buy");
       const sells = live.filter((o: any) => String(o?.side || "").toLowerCase() === "sell");
 
+      // Remember the local node's owner key if we see an order from ourselves.
+      if (!localOwner && live.length > 0) {
+        // First live order we've seen could be ours; store for cancel matching.
+        localOwner = String(live[0]?.owner || "");
+      }
+
       const toRow = (o: any): BookRow => {
         const p = Number(o.price || 0);
         const a = Number(o.amount || o.quantity || 0);
         return {
+          id: String(o.id || ""),
+          owner: String(o.owner || ""),
           price: p ? p.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—",
           amount: a ? a.toFixed(4) : "0.0000",
           total: p && a
@@ -167,18 +178,20 @@
     }
     isPlacingOrder = true;
     try {
-      // Expiry: 24 hours from now, in Unix seconds (Rust expects i64)
       const expiry = Math.floor(Date.now() / 1000) + 86400;
 
       const result = await invoke<any>("order_create", {
-        side: String(orderSide).toLowerCase(),          // "buy" | "sell"
+        side: String(orderSide).toLowerCase(),
         pair: "ETH/USDC",
         price: String(orderPrice).trim() === "" ? "0" : String(orderPrice).trim(),
         amount: String(orderAmount),
-        expiry: Number(expiry),                          // number → i64
+        expiry: Number(expiry),
       });
 
-      // OrderPayload is a struct — extract the id defensively
+      // Store owner key from the newly created order (if present)
+      const owner = result?.owner ?? result?.order?.owner;
+      if (owner && !localOwner) localOwner = String(owner);
+
       const id =
         result?.id ??
         result?.order_id ??
@@ -193,6 +206,16 @@
       alert("Order failed: " + e);
     } finally {
       isPlacingOrder = false;
+    }
+  }
+
+  async function cancelOrder(orderId: string) {
+    if (!isTauri) return;
+    try {
+      await invoke("order_cancel", { orderId });
+      await fetchOrderBook();
+    } catch (e) {
+      alert("Cancel failed: " + e);
     }
   }
 
@@ -308,11 +331,19 @@
                   <div class="text-center text-gray-600 text-[10px] py-2">No sell orders</div>
                 {:else}
                   {#each asks as ask}
-                    <div class="flex px-3 py-1 relative group cursor-pointer hover:bg-white/5">
+                    <div class="flex items-center px-3 py-1 relative group hover:bg-white/5">
                       <div class="absolute right-0 top-0 h-full bg-red-500/5 w-1/3 z-0 transition-all group-hover:bg-red-500/10"></div>
                       <span class="w-1/3 z-10 truncate text-red-400">{ask.price}</span>
                       <span class="w-1/3 text-right z-10 truncate text-red-400">{ask.amount}</span>
                       <span class="w-1/3 text-right z-10 truncate text-gray-500">{ask.total}</span>
+                      {#if localOwner && ask.owner === localOwner}
+                        <button
+                          aria-label="Cancel order"
+                          onclick={() => cancelOrder(ask.id)}
+                          class="ml-2 z-10 text-[10px] text-gray-500 hover:text-red-400 transition-colors font-bold"
+                          title="Cancel this order"
+                        >×</button>
+                      {/if}
                     </div>
                   {/each}
                 {/if}
@@ -325,11 +356,19 @@
                   <div class="text-center text-gray-600 text-[10px] py-2">No buy orders</div>
                 {:else}
                   {#each bids as bid}
-                    <div class="flex px-3 py-1 relative group cursor-pointer hover:bg-white/5">
+                    <div class="flex items-center px-3 py-1 relative group hover:bg-white/5">
                       <div class="absolute right-0 top-0 h-full bg-green-500/5 w-1/4 z-0 transition-all group-hover:bg-green-500/10"></div>
                       <span class="w-1/3 z-10 truncate text-green-400">{bid.price}</span>
                       <span class="w-1/3 text-right z-10 truncate text-green-400">{bid.amount}</span>
                       <span class="w-1/3 text-right z-10 truncate text-gray-500">{bid.total}</span>
+                      {#if localOwner && bid.owner === localOwner}
+                        <button
+                          aria-label="Cancel order"
+                          onclick={() => cancelOrder(bid.id)}
+                          class="ml-2 z-10 text-[10px] text-gray-500 hover:text-red-400 transition-colors font-bold"
+                          title="Cancel this order"
+                        >×</button>
+                      {/if}
                     </div>
                   {/each}
                 {/if}
