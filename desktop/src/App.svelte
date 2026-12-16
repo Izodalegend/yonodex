@@ -21,7 +21,11 @@
   let ipfsCid = $state<string | null>(null);
   let isUploading = $state(false);
 
-  let oraclePrice = $state("3,445.80");
+  // --- Oracle state (dual-source) ---
+  let oraclePrice = $state("0.00");
+  let settlementPrice = $state("—");
+  let settlementAge = $state<number | null>(null);
+  let displaySource = $state<"coinbase" | "chainlink-direct" | "fallback">("fallback");
   let isFetchingPrice = $state(false);
 
   let orderSide = $state<"Buy" | "Sell">("Buy");
@@ -29,12 +33,23 @@
   let orderAmount = $state("");
   let isPlacingOrder = $state(false);
 
-  // Local node's Ed25519 public key — captured from the first order we place.
   let localOwner = $state<string | null>(null);
 
   type BookRow = { id: string; owner: string; price: string; amount: string; total: string };
   let asks = $state<BookRow[]>([]);
   let bids = $state<BookRow[]>([]);
+
+  type TradeRow = {
+    id: string;
+    price: string;
+    amount: string;
+    pair: string;
+    buyer: string;
+    seller: string;
+    created_at: number;
+    signed: boolean;
+  };
+  let trades = $state<TradeRow[]>([]);
 
   let chartContainer = $state<HTMLDivElement>();
   let chart = $state<IChartApi | null>(null);
@@ -96,9 +111,7 @@
       const buys = live.filter((o: any) => String(o?.side || "").toLowerCase() === "buy");
       const sells = live.filter((o: any) => String(o?.side || "").toLowerCase() === "sell");
 
-      // Remember the local node's owner key if we see an order from ourselves.
       if (!localOwner && live.length > 0) {
-        // First live order we've seen could be ours; store for cancel matching.
         localOwner = String(live[0]?.owner || "");
       }
 
@@ -127,6 +140,25 @@
     }
   }
 
+  async function fetchTrades() {
+    if (!isTauri) return;
+    try {
+      const raw = await invoke<any[]>("trade_list", {});
+      trades = (raw || []).map((t: any) => ({
+        id: String(t.id || ""),
+        price: String(t.price || "0"),
+        amount: String(t.amount || "0"),
+        pair: String(t.pair || "ETH/USDC"),
+        buyer: String(t.buyer_owner || ""),
+        seller: String(t.seller_owner || ""),
+        created_at: Number(t.created_at || 0),
+        signed: Boolean(t.buyer_signature && t.seller_signature),
+      }));
+    } catch (e) {
+      console.warn("trade_list failed, keeping empty:", e);
+    }
+  }
+
   onMount(async () => {
     if (!isTauri) {
       checkingUnlock = false;
@@ -142,10 +174,18 @@
 
     const updatePrice = async () => {
       isFetchingPrice = true;
-      const p = await fetchLivePrice();
-      oraclePrice = p;
-      pushPrice(p);
-      isFetchingPrice = false;
+      try {
+        const snap = await fetchLivePrice();
+        oraclePrice = snap.display;
+        settlementPrice = snap.settlement;
+        settlementAge = snap.settlementAgeSeconds;
+        displaySource = snap.displaySource;
+        pushPrice(snap.display);
+      } catch (e) {
+        console.warn("Oracle update failed:", e);
+      } finally {
+        isFetchingPrice = false;
+      }
     };
     await updatePrice();
     const priceInterval = setInterval(updatePrice, 15000);
@@ -153,9 +193,13 @@
     await fetchOrderBook();
     const bookInterval = setInterval(fetchOrderBook, 10000);
 
+    await fetchTrades();
+    const tradeInterval = setInterval(fetchTrades, 10000);
+
     return () => {
       clearInterval(priceInterval);
       clearInterval(bookInterval);
+      clearInterval(tradeInterval);
     };
   });
 
@@ -188,7 +232,6 @@
         expiry: Number(expiry),
       });
 
-      // Store owner key from the newly created order (if present)
       const owner = result?.owner ?? result?.order?.owner;
       if (owner && !localOwner) localOwner = String(owner);
 
@@ -232,6 +275,14 @@
     } finally {
       isUploading = false;
     }
+  }
+
+  function ageLabel(): string {
+    if (settlementAge === null) return "";
+    if (settlementAge < 60) return `${settlementAge}s ago`;
+    if (settlementAge < 3600) return `${Math.floor(settlementAge / 60)}m ago`;
+    if (settlementAge < 86400) return `${Math.floor(settlementAge / 3600)}h ago`;
+    return `${Math.floor(settlementAge / 86400)}d ago`;
   }
 </script>
 
@@ -301,13 +352,21 @@
               <div class="flex items-center gap-3">
                 <h2 class="text-2xl font-bold text-white tracking-tight">ETH / USDC</h2>
                 <span class="text-green-400 text-xs font-mono bg-green-900/20 px-2 py-1 rounded border border-green-700/30">● LIVE</span>
+                <span class="text-[10px] font-mono text-gray-500">
+                  display: {displaySource}
+                </span>
               </div>
-              <div class="text-xs font-mono text-gray-400 flex items-center gap-2">
+              <div class="text-xs font-mono text-gray-400 flex items-center gap-3">
                 {#if isFetchingPrice}
                   <div class="w-3 h-3 border-2 border-purple-500 border-t-transparent rounded-full animate-spin"></div>
                   Fetching...
                 {:else}
-                  Oracle: <span class="text-white font-semibold">${oraclePrice}</span>
+                  <span>Display: <span class="text-white font-semibold">${oraclePrice}</span></span>
+                  <span class="text-gray-600">·</span>
+                  <span class="text-gray-400">
+                    Chainlink: <span class="text-gray-300">${settlementPrice}</span>
+                    {#if settlementAge !== null}<span class="text-gray-600"> ({ageLabel()})</span>{/if}
+                  </span>
                 {/if}
               </div>
             </div>
@@ -441,11 +500,37 @@
               </div>
               <div class="flex-1 flex flex-col min-h-0">
                 <h3 class="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3">Recent Trades</h3>
-                <div class="flex-1 bg-[#131318] border border-white/5 rounded-xl p-4">
-                  {#if wallet}
-                    <TradeHistory address={wallet.address} />
+                <div class="flex-1 bg-[#131318] border border-white/5 rounded-xl p-4 overflow-y-auto">
+                  {#if trades.length === 0}
+                    {#if wallet}
+                      <TradeHistory address={wallet.address} />
+                    {:else}
+                      <p class="text-xs text-gray-600 text-center font-mono mt-4">No history</p>
+                    {/if}
                   {:else}
-                    <p class="text-xs text-gray-600 text-center font-mono mt-4">No history</p>
+                    <div class="flex flex-col gap-1.5">
+                      {#each trades.slice().reverse().slice(0, 20) as t}
+                        <div class="flex items-center justify-between text-[11px] font-mono border-b border-white/5 pb-1.5">
+                          <div class="flex flex-col min-w-0">
+                            <span class="text-white truncate">
+                              {Number(t.price).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              <span class="text-gray-500"> × {Number(t.amount).toFixed(4)}</span>
+                            </span>
+                            <span class="text-[9px] text-gray-600">{t.pair}</span>
+                          </div>
+                          <div class="flex flex-col items-end">
+                            {#if t.signed}
+                              <span class="text-green-400 text-[10px]">✓ signed</span>
+                            {:else}
+                              <span class="text-yellow-500 text-[10px]">pending</span>
+                            {/if}
+                            <span class="text-[9px] text-gray-600">
+                              {new Date(t.created_at * 1000).toLocaleTimeString()}
+                            </span>
+                          </div>
+                        </div>
+                      {/each}
+                    </div>
                   {/if}
                 </div>
               </div>
