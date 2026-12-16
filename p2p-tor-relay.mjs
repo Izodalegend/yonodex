@@ -4,7 +4,7 @@
 
 import { createLibp2p } from 'libp2p'
 import { noise } from '@chainsafe/libp2p-noise'
-import { mplex } from '@libp2p/mplex'
+import { yamux } from '@chainsafe/libp2p-yamux'
 import { gossipsub } from '@libp2p/gossipsub'
 import { identify } from '@libp2p/identify'
 import { ping } from '@libp2p/ping'
@@ -137,7 +137,7 @@ async function startTorRelay() {
       torTransport({ socksHost: '127.0.0.1', socksPort: 9050 }),
     ],
     connectionEncrypters: [noise()],
-    streamMuxers: [mplex()],
+    streamMuxers: [yamux()],
     connectionManager: { dialTimeout: 180_000, minConnections: 1 },
     services: {
       pubsub,
