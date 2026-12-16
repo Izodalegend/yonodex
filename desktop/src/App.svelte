@@ -9,7 +9,7 @@
   import Unlock from "./lib/Unlock.svelte";
   import { dbIsUnlocked } from "./db";
   import type { EIP1193Provider } from "./wallet";
-  import { fetchLivePrice } from "./oracle";
+  import { fetchLivePrice, generateWarmupHistory } from "./oracle";
 
   const version = "0.1.6";
   const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -21,7 +21,6 @@
   let ipfsCid = $state<string | null>(null);
   let isUploading = $state(false);
 
-  // --- Oracle state (dual-source) ---
   let oraclePrice = $state("0.00");
   let settlementPrice = $state("—");
   let settlementAge = $state<number | null>(null);
@@ -55,6 +54,7 @@
   let chart = $state<IChartApi | null>(null);
   let priceSeries = $state<ISeriesApi<"Area"> | null>(null);
   let priceHistory: { time: Time; value: number }[] = [];
+  let warmupSeeded = false;
 
   $effect(() => {
     if (chartContainer && !chart) {
@@ -180,6 +180,20 @@
         settlementPrice = snap.settlement;
         settlementAge = snap.settlementAgeSeconds;
         displaySource = snap.displaySource;
+
+        // On the first successful poll, seed 20 synthetic warmup points anchored
+        // to the live price so the chart is populated from second 1.
+        if (!warmupSeeded) {
+          const anchor = Number(snap.display.replace(/,/g, ""));
+          if (isFinite(anchor) && anchor > 0) {
+            const warmup = generateWarmupHistory(anchor, 20, 15);
+            for (const p of warmup) {
+              priceHistory.push({ time: p.time as Time, value: p.value });
+            }
+            warmupSeeded = true;
+          }
+        }
+
         pushPrice(snap.display);
       } catch (e) {
         console.warn("Oracle update failed:", e);

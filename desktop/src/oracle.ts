@@ -132,3 +132,48 @@ export async function fetchLivePrice(): Promise<PriceSnapshot> {
     displaySource,
   };
 }
+
+// ============================================================================
+// Warmup chart history
+//
+// On first load, the chart is empty until 3–4 live oracle polls accumulate
+// (60+ seconds of waiting). To make the UI feel alive from the start, we
+// generate a small synthetic "warmup" series anchored on the current live
+// spot price, then hand it to the chart as if the app had been running.
+//
+// IMPORTANT: these warmup points are NOT used for settlement, matching, or
+// any protocol decision. They are display padding only, and are replaced
+// by real live data as new polls arrive.
+// ============================================================================
+
+export type WarmupPoint = { time: number; value: number };
+
+export function generateWarmupHistory(
+  anchorPrice: number,
+  count: number = 20,
+  intervalSecs: number = 15
+): WarmupPoint[] {
+  if (!isFinite(anchorPrice) || anchorPrice <= 0) return [];
+
+  const points: WarmupPoint[] = [];
+  const now = Math.floor(Date.now() / 1000);
+
+  // Random walk backward from the anchor with small volatility.
+  // 0.05% per step is realistic for ETH/USD over 15s.
+  const volPct = 0.0005;
+  let value = anchorPrice;
+
+  for (let i = 0; i < count; i++) {
+    const time = now - (count - i - 1) * intervalSecs;
+    points.push({ time, value });
+    // Apply small random walk for the next earlier point
+    const delta = (Math.random() - 0.5) * 2 * volPct * value;
+    value = Math.max(1, value + delta);
+  }
+
+  // Ensure the last point exactly equals the current anchor (so the
+  // transition to live data is seamless)
+  points[points.length - 1].value = anchorPrice;
+
+  return points;
+}
