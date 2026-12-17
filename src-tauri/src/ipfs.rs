@@ -22,7 +22,7 @@ pub async fn upload_to_ipfs(content: String) -> Result<String, String> {
         .file_name("yonodex-record.json")
         .mime_str("application/json")
         .map_err(|e| format!("MIME error: {e}"))?;
-    
+
     let form = Form::new().part("file", part);
 
     let client = reqwest::Client::new();
@@ -39,15 +39,15 @@ pub async fn upload_to_ipfs(content: String) -> Result<String, String> {
 
     // The IPFS API returns JSON lines. We just need the first one.
     let text = res.text().await.map_err(|e| format!("Read error: {e}"))?;
-    
+
     // Parse the JSON line
     let lines: Vec<&str> = text.trim().lines().collect();
     if lines.is_empty() {
         return Err("Empty response from IPFS".to_string());
     }
-    
-    let parsed: IpfsAddResponse = serde_json::from_str(lines[0])
-        .map_err(|e| format!("Parse error: {e}"))?;
+
+    let parsed: IpfsAddResponse =
+        serde_json::from_str(lines[0]).map_err(|e| format!("Parse error: {e}"))?;
 
     Ok(parsed.hash)
 }

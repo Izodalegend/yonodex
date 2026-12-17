@@ -100,7 +100,11 @@ pub fn find_matches(book: &mut OrderBook) -> Result<Vec<Trade>, String> {
         let trade_amount = buy_rem.min(sell_rem);
 
         // Execution price = resting order's price (earlier id = resting)
-        let exec_price = if buy.id < sell.id { buy_price } else { sell_price };
+        let exec_price = if buy.id < sell.id {
+            buy_price
+        } else {
+            sell_price
+        };
 
         // ---- Canonical trade id + timestamp (deterministic across nodes) ----
         // Both nodes have both order ids. Lexicographic ordering is stable.
@@ -175,13 +179,7 @@ mod tests {
 
     /// Build a minimal unsigned order for testing.
     /// Signature verification is bypassed via `insert_for_test`.
-    fn order(
-        id: &str,
-        owner: &str,
-        side: Side,
-        price: &str,
-        amount: &str,
-    ) -> Order {
+    fn order(id: &str, owner: &str, side: Side, price: &str, amount: &str) -> Order {
         Order {
             id: id.to_string(),
             owner: owner.to_string(),
@@ -312,7 +310,10 @@ mod tests {
 
         assert_eq!(trades1.len(), 1);
         assert_eq!(trades2.len(), 1);
-        assert_eq!(trades1[0].id, trades2[0].id, "canonical trade id must match");
+        assert_eq!(
+            trades1[0].id, trades2[0].id,
+            "canonical trade id must match"
+        );
     }
 }
 

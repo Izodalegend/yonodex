@@ -192,10 +192,7 @@ pub async fn unlock_db(
 }
 
 #[tauri::command]
-pub async fn lock_db(
-    app: tauri::AppHandle,
-    state: State<'_, AppState>,
-) -> Result<(), String> {
+pub async fn lock_db(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<(), String> {
     // Stop the relay first so it doesn't try to write to a locked DB
     if let Err(e) = crate::relay::stop(app).await {
         log::error!("relay stop failed: {e}");
@@ -237,14 +234,14 @@ pub fn load_wallet_config(
     let guard = state.db.lock().map_err(|e| e.to_string())?;
     let db = guard.as_ref().ok_or("database is locked")?;
     let result = db::load_wallet_config(db).map_err(|e| e.to_string())?;
-    Ok(result.map(|(address, chain_id, wallet_uuid, wallet_name)| {
-        WalletConfigPayload {
+    Ok(result.map(
+        |(address, chain_id, wallet_uuid, wallet_name)| WalletConfigPayload {
             address,
             chain_id,
             wallet_uuid,
             wallet_name,
-        }
-    }))
+        },
+    ))
 }
 
 #[tauri::command]
@@ -267,10 +264,7 @@ pub fn load_password_hint(app: tauri::AppHandle) -> Result<Option<String>, Strin
 }
 
 #[tauri::command]
-pub fn reset_local_data(
-    app: tauri::AppHandle,
-    state: State<'_, AppState>,
-) -> Result<(), String> {
+pub fn reset_local_data(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<(), String> {
     {
         let mut guard = state.db.lock().map_err(|e| e.to_string())?;
         *guard = None;
@@ -360,10 +354,7 @@ pub fn delete_trade(state: State<'_, AppState>, id: i64) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn save_node_identity(
-    state: State<'_, AppState>,
-    onion_address: String,
-) -> Result<(), String> {
+pub fn save_node_identity(state: State<'_, AppState>, onion_address: String) -> Result<(), String> {
     let guard = state.db.lock().map_err(|e| e.to_string())?;
     let db = guard.as_ref().ok_or("database is locked")?;
     db::save_node_identity(db, &onion_address).map_err(|e| e.to_string())
@@ -377,9 +368,7 @@ pub fn load_node_identity(state: State<'_, AppState>) -> Result<Option<String>, 
 }
 
 #[tauri::command]
-pub fn debug_dump_node_identity(
-    state: State<'_, AppState>,
-) -> Result<Option<String>, String> {
+pub fn debug_dump_node_identity(state: State<'_, AppState>) -> Result<Option<String>, String> {
     let guard = state.db.lock().map_err(|e| e.to_string())?;
     let db = guard.as_ref().ok_or("database is locked")?;
     db::load_node_identity(db).map_err(|e| e.to_string())
@@ -410,8 +399,8 @@ pub async fn order_create(
         let book = book_guard.as_mut().ok_or("order book not loaded")?;
 
         let owner = book.local_peer().to_string();
-        let order = book
-            .create_local(db, key, &owner, side_enum, &pair, &price, &amount, expiry)?;
+        let order =
+            book.create_local(db, key, &owner, side_enum, &pair, &price, &amount, expiry)?;
 
         db::save_order(db, &order, None, None).map_err(|e| e.to_string())?;
 
@@ -461,10 +450,7 @@ pub fn order_list(state: State<'_, AppState>) -> Result<Vec<OrderPayload>, Strin
 }
 
 #[tauri::command]
-pub fn order_apply_remote(
-    state: State<'_, AppState>,
-    order: OrderPayload,
-) -> Result<(), String> {
+pub fn order_apply_remote(state: State<'_, AppState>, order: OrderPayload) -> Result<(), String> {
     let side_enum = match order.side.to_lowercase().as_str() {
         "buy" => Side::Buy,
         "sell" => Side::Sell,
@@ -567,9 +553,7 @@ impl From<TradePayload> for crate::trade::Trade {
 /// Run the matcher against the current book. Returns unsigned trade proposals.
 /// The caller signs them via `trade_sign_as_local` if they own one side.
 #[tauri::command]
-pub fn trade_find_matches(
-    state: State<'_, AppState>,
-) -> Result<Vec<TradePayload>, String> {
+pub fn trade_find_matches(state: State<'_, AppState>) -> Result<Vec<TradePayload>, String> {
     let db_guard = state.db.lock().map_err(|e| e.to_string())?;
     let db = db_guard.as_ref().ok_or("database is locked")?;
     let mut book_guard = state.book.lock().map_err(|e| e.to_string())?;
