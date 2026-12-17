@@ -213,11 +213,11 @@
     await fetchTrades();
     const tradeInterval = setInterval(fetchTrades, 10000);
 
-    return () => {
+      onDestroy(() => {
       clearInterval(priceInterval);
       clearInterval(bookInterval);
       clearInterval(tradeInterval);
-    };
+    });
   });
 
   onDestroy(() => {
