@@ -1,0 +1,32 @@
+# Yonodex CODEOWNERS
+# Whitepaper Layer 2, Section 4.1 (Repository Security)
+#
+# Security-critical paths require review by a designated maintainer.
+# Note: `require_code_owner_reviews` is intentionally disabled while the
+# project has a single maintainer; it will be enabled when the team grows.
+
+# Default owner — all files
+* @Izodalegend
+
+# Rust backend — security-critical modules
+/src-tauri/src/crypto.rs         @Izodalegend
+/src-tauri/src/orderbook.rs      @Izodalegend
+/src-tauri/src/matcher.rs        @Izodalegend
+/src-tauri/src/trade.rs          @Izodalegend
+/src-tauri/src/db.rs             @Izodalegend
+/src-tauri/src/commands.rs       @Izodalegend
+
+# P2P / networking
+/src-tauri/src/relay.rs          @Izodalegend
+/src-tauri/src/tor.rs            @Izodalegend
+/p2p-tor-relay.mjs               @Izodalegend
+
+# Smart contracts (any Solidity / Foundry files)
+**/*.sol                          @Izodalegend
+**/foundry.toml                   @Izodalegend
+
+# CI / release / supply chain
+/.github/workflows/               @Izodalegend
+/src-tauri/tauri.conf.json        @Izodalegend
+/src-tauri/Cargo.toml             @Izodalegend
+/package.json                     @Izodalegend
