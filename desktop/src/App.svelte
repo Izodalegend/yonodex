@@ -116,16 +116,21 @@
       }
 
       const toRow = (o: any): BookRow => {
-        const p = Number(o.price || 0);
+        const rawPrice = o.price;
+        const p = Number(rawPrice);
         const a = Number(o.amount || o.quantity || 0);
+        const priceDisplay = isFinite(p) && p > 0
+          ? p.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+          : "Market";
+        const totalDisplay = isFinite(p) && p > 0 && a > 0
+          ? (p * a).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+          : "—";
         return {
           id: String(o.id || ""),
           owner: String(o.owner || ""),
-          price: p ? p.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—",
+          price: priceDisplay,
           amount: a ? a.toFixed(4) : "0.0000",
-          total: p && a
-            ? (p * a).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-            : "—",
+          total: totalDisplay,
         };
       };
 
@@ -181,8 +186,6 @@
         settlementAge = snap.settlementAgeSeconds;
         displaySource = snap.displaySource;
 
-        // On the first successful poll, seed 20 synthetic warmup points anchored
-        // to the live price so the chart is populated from second 1.
         if (!warmupSeeded) {
           const anchor = Number(snap.display.replace(/,/g, ""));
           if (isFinite(anchor) && anchor > 0) {
@@ -236,12 +239,24 @@
     }
     isPlacingOrder = true;
     try {
+      // If Price is blank, substitute the live oracle spot price.
+      // This makes "Market" orders work as limit orders at current spot.
+      let effectivePrice = String(orderPrice).trim();
+      if (effectivePrice === "") {
+        effectivePrice = String(oraclePrice).replace(/,/g, "");
+        if (!effectivePrice || Number(effectivePrice) <= 0) {
+          alert("Price unavailable — enter a limit price or wait for oracle.");
+          isPlacingOrder = false;
+          return;
+        }
+      }
+
       const expiry = Math.floor(Date.now() / 1000) + 86400;
 
       const result = await invoke<any>("order_create", {
         side: String(orderSide).toLowerCase(),
         pair: "ETH/USDC",
-        price: String(orderPrice).trim() === "" ? "0" : String(orderPrice).trim(),
+        price: effectivePrice,
         amount: String(orderAmount),
         expiry: Number(expiry),
       });
