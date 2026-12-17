@@ -118,8 +118,7 @@ pub fn sign_order(order: &Order, signing_key: &SigningKey) -> String {
 /// Returns Ok(()) if the signature is valid, Err with a description otherwise.
 pub fn verify_order(order: &Order) -> Result<(), String> {
     // Decode owner public key
-    let owner_bytes = hex::decode(&order.owner)
-        .map_err(|e| format!("invalid owner hex: {e}"))?;
+    let owner_bytes = hex::decode(&order.owner).map_err(|e| format!("invalid owner hex: {e}"))?;
     if owner_bytes.len() != 32 {
         return Err(format!("owner must be 32 bytes, got {}", owner_bytes.len()));
     }
@@ -129,10 +128,13 @@ pub fn verify_order(order: &Order) -> Result<(), String> {
         .map_err(|e| format!("invalid owner public key: {e}"))?;
 
     // Decode signature
-    let sig_bytes = hex::decode(&order.signature)
-        .map_err(|e| format!("invalid signature hex: {e}"))?;
+    let sig_bytes =
+        hex::decode(&order.signature).map_err(|e| format!("invalid signature hex: {e}"))?;
     if sig_bytes.len() != 64 {
-        return Err(format!("signature must be 64 bytes, got {}", sig_bytes.len()));
+        return Err(format!(
+            "signature must be 64 bytes, got {}",
+            sig_bytes.len()
+        ));
     }
     let mut sig_arr = [0u8; 64];
     sig_arr.copy_from_slice(&sig_bytes);

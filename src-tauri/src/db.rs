@@ -174,7 +174,9 @@ pub fn load_wallet_config(
 ) -> Result<Option<(String, String, String, String)>, DbError> {
     let mut stmt = db
         .conn
-        .prepare("SELECT address, chain_id, wallet_uuid, wallet_name FROM wallet_config WHERE id = 1")
+        .prepare(
+            "SELECT address, chain_id, wallet_uuid, wallet_name FROM wallet_config WHERE id = 1",
+        )
         .map_err(|e| DbError::Sqlite(e.to_string()))?;
 
     let row = stmt
@@ -244,8 +246,18 @@ pub fn save_trade(
               token_in, token_out, status, timestamp, notes)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
             rusqlite::params![
-                wallet_address, tx_hash, chain_id, pair, side, amount_in, amount_out,
-                token_in, token_out, status, now, notes
+                wallet_address,
+                tx_hash,
+                chain_id,
+                pair,
+                side,
+                amount_in,
+                amount_out,
+                token_in,
+                token_out,
+                status,
+                now,
+                notes
             ],
         )
         .map_err(|e| DbError::Sqlite(e.to_string()))?;
@@ -297,7 +309,10 @@ pub fn load_trades(
 
 pub fn delete_trade(db: &DbHandle, id: i64) -> Result<(), DbError> {
     db.conn
-        .execute("DELETE FROM trade_history WHERE id = ?1", rusqlite::params![id])
+        .execute(
+            "DELETE FROM trade_history WHERE id = ?1",
+            rusqlite::params![id],
+        )
         .map_err(|e| DbError::Sqlite(e.to_string()))?;
     Ok(())
 }
@@ -334,9 +349,7 @@ pub fn load_node_identity(db: &DbHandle) -> Result<Option<String>, DbError> {
         .prepare("SELECT onion_address FROM node_identity WHERE id = 1")
         .map_err(|e| DbError::Sqlite(e.to_string()))?;
 
-    let row = stmt
-        .query_row([], |r| r.get::<_, String>(0))
-        .ok();
+    let row = stmt.query_row([], |r| r.get::<_, String>(0)).ok();
 
     Ok(row)
 }
@@ -399,7 +412,12 @@ pub fn check_nonce(db: &DbHandle, owner: &str, nonce: u64) -> Result<(), DbError
 
 /// Save or update an order in the order_cache table.
 /// Serializes the full Order struct to JSON for storage.
-pub fn save_order(db: &DbHandle, order: &crate::order::Order, tombstone: Option<&str>, tombstoned_at: Option<i64>) -> Result<(), DbError> {
+pub fn save_order(
+    db: &DbHandle,
+    order: &crate::order::Order,
+    tombstone: Option<&str>,
+    tombstoned_at: Option<i64>,
+) -> Result<(), DbError> {
     let order_json = serde_json::to_string(order)
         .map_err(|e| DbError::Sqlite(format!("order serialize: {e}")))?;
 
@@ -459,8 +477,7 @@ pub fn load_all_orders(
 
     let mut out = Vec::new();
     for row in rows {
-        let (json, tombstone, tombstoned_at) =
-            row.map_err(|e| DbError::Sqlite(e.to_string()))?;
+        let (json, tombstone, tombstoned_at) = row.map_err(|e| DbError::Sqlite(e.to_string()))?;
         let order: crate::order::Order = serde_json::from_str(&json)
             .map_err(|e| DbError::Sqlite(format!("order deserialize: {e}")))?;
         out.push((order, tombstone, tombstoned_at));
@@ -515,7 +532,7 @@ pub fn ensure_signing_identity(db: &DbHandle) -> Result<(String, String), DbErro
         return Ok(existing);
     }
 
-        // Generate 32 random bytes with our existing rand 0.9, then construct
+    // Generate 32 random bytes with our existing rand 0.9, then construct
     // the Ed25519 key from those bytes. Avoids rand_core version conflicts
     // between rand 0.9 and ed25519-dalek's internal rand_core 0.6.
     let mut secret_bytes = [0u8; 32];
@@ -550,9 +567,7 @@ pub fn load_signing_identity(db: &DbHandle) -> Result<Option<(String, String)>, 
         .map_err(|e| DbError::Sqlite(e.to_string()))?;
 
     let row = stmt
-        .query_row([], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-        })
+        .query_row([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
         .ok();
 
     Ok(row)
@@ -561,10 +576,7 @@ pub fn load_signing_identity(db: &DbHandle) -> Result<Option<(String, String)>, 
 // Whitepaper Layer 5, Section 7.3: signed trade agreements are durable.
 
 /// Save or update a trade in the trade_cache table.
-pub fn save_trade_agreement(
-    db: &DbHandle,
-    trade: &crate::trade::Trade,
-) -> Result<(), DbError> {
+pub fn save_trade_agreement(db: &DbHandle, trade: &crate::trade::Trade) -> Result<(), DbError> {
     let trade_json = serde_json::to_string(trade)
         .map_err(|e| DbError::Sqlite(format!("trade serialize: {e}")))?;
 

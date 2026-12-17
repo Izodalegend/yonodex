@@ -136,7 +136,12 @@ pub fn verify_buyer_signature(trade: &Trade) -> Result<(), String> {
 
 /// Verify the seller's signature on a trade.
 pub fn verify_seller_signature(trade: &Trade) -> Result<(), String> {
-    verify_one(trade, &trade.seller_owner, &trade.seller_signature, "seller")
+    verify_one(
+        trade,
+        &trade.seller_owner,
+        &trade.seller_signature,
+        "seller",
+    )
 }
 
 /// Verify both signatures. Used before settlement.
@@ -151,19 +156,14 @@ pub fn is_fully_signed(trade: &Trade) -> bool {
     !trade.buyer_signature.is_empty() && !trade.seller_signature.is_empty()
 }
 
-fn verify_one(
-    trade: &Trade,
-    owner_hex: &str,
-    sig_hex: &str,
-    label: &str,
-) -> Result<(), String> {
+fn verify_one(trade: &Trade, owner_hex: &str, sig_hex: &str, label: &str) -> Result<(), String> {
     if sig_hex.is_empty() {
         return Err(format!("{label} signature is empty"));
     }
 
     // Decode owner public key
-    let owner_bytes = hex::decode(owner_hex)
-        .map_err(|e| format!("invalid {label} owner hex: {e}"))?;
+    let owner_bytes =
+        hex::decode(owner_hex).map_err(|e| format!("invalid {label} owner hex: {e}"))?;
     if owner_bytes.len() != 32 {
         return Err(format!(
             "{label} owner must be 32 bytes, got {}",
@@ -176,8 +176,8 @@ fn verify_one(
         .map_err(|e| format!("invalid {label} public key: {e}"))?;
 
     // Decode signature
-    let sig_bytes = hex::decode(sig_hex)
-        .map_err(|e| format!("invalid {label} signature hex: {e}"))?;
+    let sig_bytes =
+        hex::decode(sig_hex).map_err(|e| format!("invalid {label} signature hex: {e}"))?;
     if sig_bytes.len() != 64 {
         return Err(format!(
             "{label} signature must be 64 bytes, got {}",

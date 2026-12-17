@@ -70,7 +70,10 @@ impl OrderBook {
 
     /// Number of live (non-tombstoned) orders.
     pub fn live_count(&self) -> usize {
-        self.entries.values().filter(|e| e.tombstone.is_none()).count()
+        self.entries
+            .values()
+            .filter(|e| e.tombstone.is_none())
+            .count()
     }
 
     /// Total entries (live + tombstones).
@@ -114,7 +117,10 @@ impl OrderBook {
         if !self.entries.contains_key(order_id) {
             return Err(format!("unknown order {order_id}"));
         }
-        let entry = self.fills.entry(order_id.to_string()).or_insert(Decimal::ZERO);
+        let entry = self
+            .fills
+            .entry(order_id.to_string())
+            .or_insert(Decimal::ZERO);
         *entry += amount;
         Ok(())
     }

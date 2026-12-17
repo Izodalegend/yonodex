@@ -88,7 +88,9 @@ pub fn start(app: &AppHandle, state: &State<'_, TorState>) -> Result<(), String>
     // Create a log file to capture Tor's output
     let log_path = paths.working_dir.join("tor-debug.log");
     let log_file = std::fs::File::create(&log_path).map_err(|e| format!("create log file: {e}"))?;
-    let log_file_clone = log_file.try_clone().map_err(|e| format!("clone log file: {e}"))?;
+    let log_file_clone = log_file
+        .try_clone()
+        .map_err(|e| format!("clone log file: {e}"))?;
 
     cmd.current_dir(&paths.working_dir)
         .stdin(Stdio::null())
@@ -147,19 +149,29 @@ pub fn socks_port_open(timeout: Duration) -> bool {
 
     // 1. SOCKS5 Greeting (Version 5, 1 method, No Auth)
     let greeting = [0x05, 0x01, 0x00];
-    if stream.write_all(&greeting).is_err() { return false; }
+    if stream.write_all(&greeting).is_err() {
+        return false;
+    }
 
     let mut resp = [0u8; 2];
-    if stream.read_exact(&mut resp).is_err() { return false; }
-    if resp != [0x05, 0x00] { return false; }
+    if stream.read_exact(&mut resp).is_err() {
+        return false;
+    }
+    if resp != [0x05, 0x00] {
+        return false;
+    }
 
     // 2. CONNECT to 8.8.8.8:53 (Google DNS)
     let request = [0x05, 0x01, 0x00, 0x01, 0x08, 0x08, 0x08, 0x08, 0x00, 0x35];
-    if stream.write_all(&request).is_err() { return false; }
+    if stream.write_all(&request).is_err() {
+        return false;
+    }
 
     // 3. Read Response (Expecting success 0x00)
     let mut resp = [0u8; 10];
-    if stream.read_exact(&mut resp).is_err() { return false; }
+    if stream.read_exact(&mut resp).is_err() {
+        return false;
+    }
 
     // Check if the proxy actually connected (REP byte == 0x00)
     resp[0] == 0x05 && resp[1] == 0x00
