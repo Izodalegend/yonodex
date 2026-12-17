@@ -3,7 +3,7 @@
   import { torGetState, torGetOnionAddress, type TorState } from "../tor";
   import { saveNodeIdentity, loadNodeIdentity } from "../db";
 
-  let state = $state<TorState>("stopped");
+  let torState = $state<TorState>("stopped");
   let onionAddress = $state<string | null>(null);
 
   let intervalId: ReturnType<typeof setInterval> | null = null;
@@ -26,7 +26,7 @@
       }
 
       const s = await torGetState();
-      state = s;
+      torState = s;
 
       if (s === "running") {
         try {
@@ -68,11 +68,11 @@
 </script>
 
 <div class="tor-footer">
-  <span class="dot {state}"></span>
+  <span class="dot {torState}"></span>
   <span class="status">
-    {#if state === "running"}
+    {#if torState === "running"}
       Tor connected
-    {:else if state === "starting"}
+    {:else if torState === "starting"}
       Tor bootstrapping…
     {:else}
       Tor offline

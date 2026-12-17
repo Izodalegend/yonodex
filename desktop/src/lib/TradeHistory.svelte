@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { loadTrades, saveTrade, deleteTrade, type TradeRecord } from "../db";
   import { CHAINS, DEFAULT_CHAIN, CONTRACTS } from "../config";
+  import { fetchLivePrice } from "../oracle";
 
   let { address }: { address: string } = $props();
 
@@ -51,7 +52,19 @@
   async function addTestTrade() {
     const isBuy = Math.random() > 0.5;
     const amount = (0.1 + Math.random() * 1.5).toFixed(4);
-    const out = (amount * 1850).toFixed(2);
+
+    // Use the live oracle display price (Coinbase spot) instead of a hardcoded
+    // number so the demo trade values are consistent with the terminal's
+    // oracle price. Fall back to 1850 if the oracle is unreachable.
+    let livePrice = 1850;
+    try {
+      const snap = await fetchLivePrice();
+      const parsed = Number(snap.display.replace(/,/g, ""));
+      if (isFinite(parsed) && parsed > 0) livePrice = parsed;
+    } catch {
+      // Non-fatal — keep the fallback
+    }
+    const out = (Number(amount) * livePrice).toFixed(2);
 
     try {
       await saveTrade({

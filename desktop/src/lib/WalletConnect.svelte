@@ -14,7 +14,7 @@
   let connecting = $state(false);
   let error = $state<string | null>(null);
   let connected = $state<{ address: string } | null>(null);
-  let wcProvider: EthereumProvider | null = null;
+  let wcProvider: InstanceType<typeof EthereumProvider> | null = null;
 
   // We will use a placeholder Project ID for now. 
   // In production, you must get a free one from cloud.reown.com
@@ -46,7 +46,7 @@
       if (accounts.length === 0) throw new Error("No accounts found");
 
       connected = { address: accounts[0] };
-      onconnect?.({ address: accounts[0], provider: wcProvider });
+      onconnect?.({ address: accounts[0], provider: wcProvider as unknown as EIP1193Provider });
     } catch (e) {
       console.error(e);
       error = e instanceof Error ? e.message : "Failed to connect";
