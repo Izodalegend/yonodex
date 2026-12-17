@@ -22,6 +22,33 @@
 
   const HINT_REVEAL_THRESHOLD = 3;
 
+  // Whitepaper Appendix C:
+  //   "Client database encryption password is strong (16+ chars, mixed case, symbols)"
+  const MIN_PASSWORD_LENGTH = 16;
+
+  /**
+   * Validate a newly-created master password against the whitepaper's
+   * strength requirements. Returns null if valid, otherwise an error message.
+   */
+  function validateNewPassword(pw: string): string | null {
+    if (pw.length < MIN_PASSWORD_LENGTH) {
+      return `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`;
+    }
+    if (!/[a-z]/.test(pw)) {
+      return "Password must include at least one lowercase letter.";
+    }
+    if (!/[A-Z]/.test(pw)) {
+      return "Password must include at least one uppercase letter.";
+    }
+    if (!/[0-9]/.test(pw)) {
+      return "Password must include at least one number.";
+    }
+    if (!/[^A-Za-z0-9]/.test(pw)) {
+      return "Password must include at least one symbol.";
+    }
+    return null;
+  }
+
   onMount(async () => {
     try {
       initialized = await dbIsInitialized();
@@ -38,8 +65,10 @@
     if (submitting) return;
 
     if (!initialized) {
-      if (password.length < 8) {
-        error = "Password must be at least 8 characters.";
+      // Create flow — enforce whitepaper Appendix C strength requirements.
+      const validationError = validateNewPassword(password);
+      if (validationError) {
+        error = validationError;
         return;
       }
       if (password !== confirm) {
@@ -47,6 +76,7 @@
         return;
       }
     } else {
+      // Unlock flow — no length enforcement (legacy passwords may be shorter)
       if (!password) return;
     }
 
@@ -104,6 +134,10 @@
     <p class="hint">
       This password encrypts all local Yonodex data.
       <br />
+      <span class="small">
+        Must be {MIN_PASSWORD_LENGTH}+ characters, with uppercase, lowercase, number, and symbol.
+      </span>
+      <br />
       <span class="small warning-text">
         ⚠ There is no recovery. If you forget it, your data is lost.
       </span>
@@ -113,7 +147,7 @@
       <input
         type="password"
         bind:value={password}
-        placeholder="Choose a strong password (min 8 chars)"
+        placeholder="Choose a strong password (min {MIN_PASSWORD_LENGTH} chars)"
         autocomplete="new-password"
         disabled={submitting}
       />

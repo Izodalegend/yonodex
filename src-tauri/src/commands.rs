@@ -123,6 +123,29 @@ pub async fn unlock_db(
 ) -> Result<(), String> {
     let path = db_path(&app)?;
 
+    // Whitepaper Appendix C:
+    //   "Client database encryption password is strong (16+ chars, mixed case, symbols)"
+    //
+    // Enforce on NEW DB creation only. Existing DBs created under earlier
+    // versions remain unlockable with their original password (grandfathered).
+    if !db::is_initialized(&path) {
+        if password.chars().count() < 16 {
+            return Err("Password must be at least 16 characters.".into());
+        }
+        if !password.chars().any(|c| c.is_ascii_lowercase()) {
+            return Err("Password must include a lowercase letter.".into());
+        }
+        if !password.chars().any(|c| c.is_ascii_uppercase()) {
+            return Err("Password must include an uppercase letter.".into());
+        }
+        if !password.chars().any(|c| c.is_ascii_digit()) {
+            return Err("Password must include a number.".into());
+        }
+        if !password.chars().any(|c| !c.is_ascii_alphanumeric()) {
+            return Err("Password must include a symbol.".into());
+        }
+    }
+
     let handle = tauri::async_runtime::spawn_blocking(move || {
         db::open(&path, &password).map_err(|e| e.to_string())
     })
