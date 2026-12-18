@@ -11,7 +11,7 @@
   import type { EIP1193Provider } from "./wallet";
   import { fetchLivePrice, generateWarmupHistory } from "./oracle";
 
-  const version = "0.1.7";
+  const version = "0.1.8";
   const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
   let unlocked = $state(false);
