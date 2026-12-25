@@ -1,5 +1,4 @@
-Yonodex Frontend IPFS CID
-==========================
-Build Version: 0.1.2
-CID: QmXijw8sxpmtEh6NpUR3tvpYeBW96658rtCCwtQNeKnwqh
-Gateway URL: https://ipfs.io/ipfs/QmXijw8sxpmtEh6NpUR3tvpYeBW96658rtCCwtQNeKnwqh
+# Yonodex Frontend - IPFS CID
+# Pinned on Pinata (free tier) - pinned 2026-12-25
+CID=bafybeifaqtraj2m2einyqfcfoiv2vumfojc55mfsas6fjmj7ovuuhx6esm
+Gateway=https://bafybeifaqtraj2m2einyqfcfoiv2vumfojc55mfsas6fjmj7ovuuhx6esm.ipfs.inbrowser.link
