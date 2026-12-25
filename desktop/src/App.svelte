@@ -338,13 +338,17 @@
           <span class="text-xl font-black text-white tracking-tight">YONODEX</span>
           <span class="text-[10px] bg-purple-900/30 text-purple-400 border border-purple-500/20 px-1.5 py-0.5 rounded font-mono">v{version}</span>
         </div>
-        <nav class="hidden md:flex gap-6 text-sm font-medium text-gray-400">
+                <nav class="hidden md:flex gap-6 text-sm font-medium text-gray-400">
           <!-- svelte-ignore a11y_invalid_attribute -->
           <a href="#" class="text-white border-b-2 border-purple-500 py-3">Spot</a>
-          <!-- svelte-ignore a11y_invalid_attribute -->
-          <a href="#" class="hover:text-white transition-colors py-3">Perpetuals</a>
-          <!-- svelte-ignore a11y_invalid_attribute -->
-          <a href="#" class="hover:text-white transition-colors py-3">Earn</a>
+          <span
+            class="py-3 cursor-not-allowed opacity-40 select-none"
+            title="Coming in v2 — Perpetuals requires an oracle funding-rate engine and liquidation module"
+          >Perpetuals</span>
+          <span
+            class="py-3 cursor-not-allowed opacity-40 select-none"
+            title="Coming in v2 — Earn requires AMM liquidity pools"
+          >Earn</span>
         </nav>
       </div>
       <div class="flex items-center gap-4">
