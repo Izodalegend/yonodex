@@ -119,21 +119,36 @@ jobs:
           name: yonodex-linux
           path: artifacts
 
+      - name: Debug — list downloaded artifacts
+        run: |
+          echo "=== artifact tree ==="
+          find artifacts -type f | sort
+          echo "=== end ==="
+
       - name: Generate latest.json (updater manifest)
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           PUB_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           REPO="Izodalegend/yonodex"
 
-          WIN_EXE=$(ls artifacts/*.exe | head -n1)
-          WIN_SIG=$(ls artifacts/*.exe.sig | head -n1)
+          WIN_EXE=$(find artifacts -type f -name '*.exe' ! -name '*.sig' | head -n1)
+          WIN_SIG=$(find artifacts -type f -name '*.exe.sig' | head -n1)
+          if [ -z "$WIN_EXE" ] || [ -z "$WIN_SIG" ]; then
+            echo "ERROR: could not find Windows .exe / .exe.sig under artifacts/"
+            find artifacts -type f
+            exit 1
+          fi
           WIN_EXE_NAME=$(basename "$WIN_EXE")
-
-          LINUX_APPIMAGE=$(ls artifacts/*.AppImage | head -n1)
-          LINUX_SIG=$(ls artifacts/*.AppImage.sig | head -n1)
-          LINUX_APPIMAGE_NAME=$(basename "$LINUX_APPIMAGE")
-
           WIN_SIGNATURE=$(cat "$WIN_SIG")
+
+          LINUX_APPIMAGE=$(find artifacts -type f -name '*.AppImage' | head -n1)
+          LINUX_SIG=$(find artifacts -type f -name '*.AppImage.sig' | head -n1)
+          if [ -z "$LINUX_APPIMAGE" ] || [ -z "$LINUX_SIG" ]; then
+            echo "ERROR: could not find Linux .AppImage / .AppImage.sig under artifacts/"
+            find artifacts -type f
+            exit 1
+          fi
+          LINUX_APPIMAGE_NAME=$(basename "$LINUX_APPIMAGE")
           LINUX_SIGNATURE=$(cat "$LINUX_SIG")
 
           cat > latest.json <<EOF
@@ -160,10 +175,10 @@ jobs:
         with:
           generate_release_notes: true
           files: |
-            artifacts/*.exe
-            artifacts/*.exe.sig
-            artifacts/*.msi
-            artifacts/*.deb
-            artifacts/*.AppImage
-            artifacts/*.AppImage.sig
+            artifacts/**/*.exe
+            artifacts/**/*.exe.sig
+            artifacts/**/*.msi
+            artifacts/**/*.deb
+            artifacts/**/*.AppImage
+            artifacts/**/*.AppImage.sig
             latest.json
