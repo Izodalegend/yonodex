@@ -20,6 +20,7 @@ use tor::TorState;
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_http::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(AppState::new())
         .manage(TorState::new())
         .manage(RelayState::new())

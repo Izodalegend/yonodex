@@ -9,27 +9,28 @@
     "beforeDevCommand": "npm --prefix ./desktop run dev",
     "beforeBuildCommand": "npm --prefix ./desktop run build"
   },
-    "app": {
+  "app": {
     "withGlobalTauri": true,
-           "windows": [
-          {
-            "title": "Yonodex",
-            "width": 1440,
-            "height": 900,
-            "minWidth": 1280,
-            "minHeight": 720,
-            "maximized": true,
-            "resizable": true,
-            "fullscreen": false
-          }
-        ],
+    "windows": [
+      {
+        "title": "Yonodex",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 1280,
+        "minHeight": 720,
+        "maximized": true,
+        "resizable": true,
+        "fullscreen": false
+      }
+    ],
     "security": {
       "csp": null
     }
   },
-    "bundle": {
+  "bundle": {
     "active": true,
     "targets": "all",
+    "createUpdaterArtifacts": true,
     "resources": ["resources/tor/**/*"],
     "icon": [
       "icons/32x32.png",
@@ -40,6 +41,14 @@
     ],
     "android": {
       "debugApplicationIdSuffix": ".debug"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDlDNzQ5OTMzMzlGQ0U3OTgKUldTWTUvdzVNNWwwbkpzNldiSWh6UTNKUXY1U0dkRUQ0VlFUczArRTY2MHpObVd5VG1oRWZMeEUK",
+      "endpoints": [
+        "https://github.com/Izodalegend/yonodex/releases/latest/download/latest.json"
+      ]
     }
   }
 }

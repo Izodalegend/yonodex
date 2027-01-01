@@ -10,6 +10,7 @@
   import { dbIsUnlocked } from "./db";
   import type { EIP1193Provider } from "./wallet";
   import { fetchLivePrice, generateWarmupHistory } from "./oracle";
+  import { check } from "@tauri-apps/plugin-updater";
 
   const version = "0.1.8";
   const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -25,6 +26,13 @@
   let settlementPrice = $state("—");
   let settlementAge = $state<number | null>(null);
   let displaySource = $state<"coinbase" | "chainlink-direct" | "fallback">("fallback");
+  // Auto-updater state
+  let updateVersion = $state<string | null>(null);
+  let isUpdating = $state(false);
+  let updateInstalled = $state(false);
+  let updateProgress = $state("");
+  let updateError = $state<string | null>(null);
+  let pendingUpdate: any = null; // not $state — Update object holds native proxies
   let isFetchingPrice = $state(false);
 
   let orderSide = $state<"Buy" | "Sell">("Buy");
@@ -176,6 +184,10 @@
     } finally {
       checkingUnlock = false;
     }
+	
+    // Check for updates in the background (non-blocking)
+    checkForUpdates();
+	
 
     const updatePrice = async () => {
       isFetchingPrice = true;
@@ -313,6 +325,49 @@
     if (settlementAge < 86400) return `${Math.floor(settlementAge / 3600)}h ago`;
     return `${Math.floor(settlementAge / 86400)}d ago`;
   }
+    async function checkForUpdates() {
+    if (!isTauri) return;
+    try {
+      const update = await check();
+      if (update) {
+        pendingUpdate = update;
+        updateVersion = update.version;
+      }
+    } catch (e) {
+      console.warn("Update check failed:", e);
+    }
+  }
+
+  async function installUpdate() {
+    if (!pendingUpdate) return;
+    isUpdating = true;
+    updateError = null;
+    updateProgress = "Starting...";
+    try {
+      let downloaded = 0;
+      let contentLength = 0;
+      await pendingUpdate.downloadAndInstall((event: any) => {
+        if (event.event === "Started") {
+          contentLength = event.data?.contentLength ?? 0;
+          updateProgress = "Downloading...";
+        } else if (event.event === "Progress") {
+          downloaded += event.data?.chunkLength ?? 0;
+          if (contentLength > 0) {
+            const pct = Math.round((downloaded / contentLength) * 100);
+            updateProgress = `Downloading... ${pct}%`;
+          }
+        } else if (event.event === "Finished") {
+          updateProgress = "Installing...";
+        }
+      });
+      updateInstalled = true;
+      updateProgress = "Installed";
+    } catch (e) {
+      updateError = e instanceof Error ? e.message : String(e);
+    } finally {
+      isUpdating = false;
+    }
+  }
 </script>
 
 <div class="h-screen w-screen bg-[#0b0b0e] text-gray-200 font-sans flex flex-col overflow-hidden selection:bg-purple-900 selection:text-white">
@@ -362,6 +417,26 @@
 
     {#if ipfsCid}
       <div class="bg-green-900/20 border-b border-green-700/30 text-green-400 text-xs px-4 py-1.5 text-center font-mono">CID: <span class="select-all">{ipfsCid}</span></div>
+    {/if}
+	    {#if updateVersion}
+      <div class="bg-purple-900/20 border-b border-purple-700/30 px-4 py-2 flex items-center justify-between text-xs font-mono">
+        <span class="text-purple-300">
+          {#if isUpdating}
+            {updateProgress || "Updating..."}
+          {:else if updateError}
+            Update failed: {updateError}
+          {:else if updateInstalled}
+            Update installed — close and reopen Yonodex
+          {:else}
+            Update v{updateVersion} available
+          {/if}
+        </span>
+        {#if !isUpdating && !updateInstalled}
+          <button onclick={installUpdate} class="bg-purple-600 hover:bg-purple-500 text-white px-3 py-1 rounded text-xs font-bold">
+            Install Update
+          </button>
+        {/if}
+      </div>
     {/if}
 
     {#if checkingUnlock}
