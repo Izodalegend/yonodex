@@ -32,3 +32,6 @@ hex = "0.4.3"
 ed25519-dalek = { version = "2.1.1", features = ["rand_core"] }
 tokio = { version = "1.53.1", features = ["full"] }
 rust_decimal = "1.43.0"
+
+[target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
+tauri-plugin-updater = "2.12.0"
