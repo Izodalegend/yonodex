@@ -12,7 +12,7 @@
   import { fetchLivePrice, generateWarmupHistory } from "./oracle";
   import { check } from "@tauri-apps/plugin-updater";
 
-  const version = "0.1.8";
+  const version = "0.1.9";
   const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
   let unlocked = $state(false);
